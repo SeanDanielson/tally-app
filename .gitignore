@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+
+# Node (for when the app is scaffolded)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Expo / React Native (future)
+.expo/
+dist/
+web-build/
+*.orig.*
+
+# Build artifacts
+build/
+
+# Local Claude Code settings
+.claude/settings.local.json
