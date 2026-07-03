@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/bets/bets_screen.dart';
 import '../features/ledger/ledger_screen.dart';
+import '../features/roster/roster_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/standings/standings_screen.dart';
 
@@ -12,6 +13,7 @@ abstract final class Routes {
   static const bets = '/bets';
   static const ledger = '/ledger';
   static const standings = '/standings';
+  static const roster = '/roster';
 }
 
 /// The app's [GoRouter], exposed through Riverpod so future routes can react to
@@ -45,6 +47,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: Routes.standings,
                 builder: (context, state) => const StandingsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.roster,
+                builder: (context, state) => const RosterScreen(),
               ),
             ],
           ),
