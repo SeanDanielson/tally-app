@@ -128,8 +128,12 @@ class BetWithParticipants {
 
 /// A debt created by resolving a bet: [fromMember] owes [toMember] the stake
 /// carried over from the bet that created it (money as [stakeAmountCents],
-/// chore/favor as [stakeText]). Ledger netting and settling are later slices;
-/// for now every debt is a flat, outstanding line item.
+/// chore/favor as [stakeText]). Ledger netting (pairwise money balances) is a
+/// later slice; for now every debt is a flat line item. A debt starts
+/// outstanding ([settledAt] null) and is marked settled in place — rather than
+/// deleted — once it's squared away, so the household keeps a record of what
+/// used to be owed. [settledAt] null means still outstanding (on the active
+/// Ledger); non-null means settled (in the history log).
 class Debts extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get betId => integer()();
@@ -139,6 +143,7 @@ class Debts extends Table {
   TextColumn get stakeText => text().nullable()();
   IntColumn get stakeAmountCents => integer().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get settledAt => dateTime().nullable()();
 }
 
 /// A debt paired with the members on each side — the shape the Ledger tab
@@ -165,7 +170,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -182,6 +187,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(members, members.wins);
         await m.addColumn(members, members.losses);
         await m.createTable(debts);
+      }
+      if (from < 5) {
+        await m.addColumn(debts, debts.settledAt);
       }
     },
   );
@@ -454,23 +462,46 @@ class AppDatabase extends _$AppDatabase {
 
   // --- Ledger -----------------------------------------------------------
 
-  /// A live stream of every outstanding debt, newest first, each paired with
-  /// its from/to members. Slice 4 keeps this flat (no netting) — netting
-  /// arrives in a later slice.
+  /// A live stream of every outstanding (unsettled) debt, newest first, each
+  /// paired with its from/to members. The active Ledger excludes settled
+  /// debts — those move to [watchSettledDebts] instead of being deleted.
+  /// Slice 4 keeps this flat (no netting) — pairwise netting arrives in a
+  /// later slice.
   Stream<List<DebtWithMembers>> watchOutstandingDebts() {
-    return _debtsQuery().watch().map(_mapDebtRows);
+    return _debtsQuery(settled: false).watch().map(_mapDebtRows);
   }
 
   /// One-shot read of the outstanding debts. Mirrors [watchOutstandingDebts].
   Future<List<DebtWithMembers>> getOutstandingDebts() {
-    return _debtsQuery().get().then(_mapDebtRows);
+    return _debtsQuery(settled: false).get().then(_mapDebtRows);
   }
 
-  JoinedSelectStatement<HasResultSet, dynamic> _debtsQuery() {
+  /// A live stream of every settled debt (the history log), most recently
+  /// settled first, each paired with its from/to members. Settling never
+  /// deletes a debt — this is where it lives afterwards.
+  Stream<List<DebtWithMembers>> watchSettledDebts() {
+    return _debtsQuery(settled: true).watch().map(_mapDebtRows);
+  }
+
+  /// One-shot read of the settled debts (history log). Mirrors
+  /// [watchSettledDebts].
+  Future<List<DebtWithMembers>> getSettledDebts() {
+    return _debtsQuery(settled: true).get().then(_mapDebtRows);
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _debtsQuery({
+    required bool settled,
+  }) {
     final toMembers = alias(members, 'to_members');
-    return (select(debts)..orderBy([
-          (d) => OrderingTerm(expression: d.id, mode: OrderingMode.desc),
-        ]))
+    final orderColumn = settled ? debts.settledAt : debts.id;
+    return (select(debts)
+          ..where((d) => settled ? d.settledAt.isNotNull() : d.settledAt.isNull())
+          ..orderBy([
+            (d) => OrderingTerm(
+              expression: orderColumn,
+              mode: OrderingMode.desc,
+            ),
+          ]))
         .join([
       innerJoin(members, members.id.equalsExp(debts.fromMemberId)),
       innerJoin(toMembers, toMembers.id.equalsExp(debts.toMemberId)),
@@ -487,6 +518,60 @@ class AppDatabase extends _$AppDatabase {
           toMember: row.readTable(toMembers),
         ),
     ];
+  }
+
+  // --- Settling -----------------------------------------------------------
+
+  /// Marks a single outstanding debt settled (honor system — no payment
+  /// integration). It disappears from the active Ledger and reappears in the
+  /// history log. Intended for a discrete chore/favor debt, which can only be
+  /// settled whole. Returns the number of rows affected (0 if the debt
+  /// doesn't exist or is already settled).
+  Future<int> settleDebt(int debtId) {
+    return (update(debts)..where(
+          (d) => d.id.equals(debtId) & d.settledAt.isNull(),
+        ))
+        .write(DebtsCompanion(settledAt: Value(DateTime.now())));
+  }
+
+  /// Settles every outstanding debt between [memberAId] and [memberBId] (in
+  /// either direction), optionally narrowed to one [currency]. This is the
+  /// seam a whole netted money balance settles through: today (pre-netting)
+  /// it marks each underlying debt row settled in one action; once pairwise
+  /// netting lands, it still clears exactly the debts that fed that net
+  /// balance. Returns the number of debts settled.
+  Future<int> settleDebtsBetween({
+    required int memberAId,
+    required int memberBId,
+    WagerCurrency? currency,
+  }) {
+    return (update(debts)..where((d) {
+          final betweenTheTwo =
+              (d.fromMemberId.equals(memberAId) &
+                      d.toMemberId.equals(memberBId)) |
+                  (d.fromMemberId.equals(memberBId) &
+                      d.toMemberId.equals(memberAId));
+          final unsettled = d.settledAt.isNull();
+          final matchesCurrency = currency == null
+              ? const Constant(true)
+              : d.currency.equalsValue(currency);
+          return betweenTheTwo & unsettled & matchesCurrency;
+        }))
+        .write(DebtsCompanion(settledAt: Value(DateTime.now())));
+  }
+
+  /// Settles the whole netted money balance between [memberAId] and
+  /// [memberBId] in one action (no partial settlement in v1). A thin,
+  /// currency-scoped wrapper over [settleDebtsBetween].
+  Future<int> settleMoneyBetween({
+    required int memberAId,
+    required int memberBId,
+  }) {
+    return settleDebtsBetween(
+      memberAId: memberAId,
+      memberBId: memberBId,
+      currency: WagerCurrency.money,
+    );
   }
 
   // --- Standings ----------------------------------------------------------
