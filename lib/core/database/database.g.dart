@@ -1458,6 +1458,17 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _settledAtMeta = const VerificationMeta(
+    'settledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> settledAt = GeneratedColumn<DateTime>(
+    'settled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1468,6 +1479,7 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     stakeText,
     stakeAmountCents,
     createdAt,
+    settledAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1535,6 +1547,12 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('settled_at')) {
+      context.handle(
+        _settledAtMeta,
+        settledAt.isAcceptableOrUnknown(data['settled_at']!, _settledAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1578,6 +1596,10 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      settledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}settled_at'],
+      ),
     );
   }
 
@@ -1599,6 +1621,7 @@ class Debt extends DataClass implements Insertable<Debt> {
   final String? stakeText;
   final int? stakeAmountCents;
   final DateTime createdAt;
+  final DateTime? settledAt;
   const Debt({
     required this.id,
     required this.betId,
@@ -1608,6 +1631,7 @@ class Debt extends DataClass implements Insertable<Debt> {
     this.stakeText,
     this.stakeAmountCents,
     required this.createdAt,
+    this.settledAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1628,6 +1652,9 @@ class Debt extends DataClass implements Insertable<Debt> {
       map['stake_amount_cents'] = Variable<int>(stakeAmountCents);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || settledAt != null) {
+      map['settled_at'] = Variable<DateTime>(settledAt);
+    }
     return map;
   }
 
@@ -1645,6 +1672,9 @@ class Debt extends DataClass implements Insertable<Debt> {
           ? const Value.absent()
           : Value(stakeAmountCents),
       createdAt: Value(createdAt),
+      settledAt: settledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(settledAt),
     );
   }
 
@@ -1662,6 +1692,7 @@ class Debt extends DataClass implements Insertable<Debt> {
       stakeText: serializer.fromJson<String?>(json['stakeText']),
       stakeAmountCents: serializer.fromJson<int?>(json['stakeAmountCents']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      settledAt: serializer.fromJson<DateTime?>(json['settledAt']),
     );
   }
   @override
@@ -1676,6 +1707,7 @@ class Debt extends DataClass implements Insertable<Debt> {
       'stakeText': serializer.toJson<String?>(stakeText),
       'stakeAmountCents': serializer.toJson<int?>(stakeAmountCents),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'settledAt': serializer.toJson<DateTime?>(settledAt),
     };
   }
 
@@ -1688,6 +1720,7 @@ class Debt extends DataClass implements Insertable<Debt> {
     Value<String?> stakeText = const Value.absent(),
     Value<int?> stakeAmountCents = const Value.absent(),
     DateTime? createdAt,
+    Value<DateTime?> settledAt = const Value.absent(),
   }) => Debt(
     id: id ?? this.id,
     betId: betId ?? this.betId,
@@ -1699,6 +1732,7 @@ class Debt extends DataClass implements Insertable<Debt> {
         ? stakeAmountCents.value
         : this.stakeAmountCents,
     createdAt: createdAt ?? this.createdAt,
+    settledAt: settledAt.present ? settledAt.value : this.settledAt,
   );
   Debt copyWithCompanion(DebtsCompanion data) {
     return Debt(
@@ -1716,6 +1750,7 @@ class Debt extends DataClass implements Insertable<Debt> {
           ? data.stakeAmountCents.value
           : this.stakeAmountCents,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      settledAt: data.settledAt.present ? data.settledAt.value : this.settledAt,
     );
   }
 
@@ -1729,7 +1764,8 @@ class Debt extends DataClass implements Insertable<Debt> {
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('settledAt: $settledAt')
           ..write(')'))
         .toString();
   }
@@ -1744,6 +1780,7 @@ class Debt extends DataClass implements Insertable<Debt> {
     stakeText,
     stakeAmountCents,
     createdAt,
+    settledAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1756,7 +1793,8 @@ class Debt extends DataClass implements Insertable<Debt> {
           other.currency == this.currency &&
           other.stakeText == this.stakeText &&
           other.stakeAmountCents == this.stakeAmountCents &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.settledAt == this.settledAt);
 }
 
 class DebtsCompanion extends UpdateCompanion<Debt> {
@@ -1768,6 +1806,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
   final Value<String?> stakeText;
   final Value<int?> stakeAmountCents;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> settledAt;
   const DebtsCompanion({
     this.id = const Value.absent(),
     this.betId = const Value.absent(),
@@ -1777,6 +1816,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.settledAt = const Value.absent(),
   });
   DebtsCompanion.insert({
     this.id = const Value.absent(),
@@ -1787,6 +1827,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.settledAt = const Value.absent(),
   }) : betId = Value(betId),
        fromMemberId = Value(fromMemberId),
        toMemberId = Value(toMemberId),
@@ -1800,6 +1841,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     Expression<String>? stakeText,
     Expression<int>? stakeAmountCents,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? settledAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1810,6 +1852,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       if (stakeText != null) 'stake_text': stakeText,
       if (stakeAmountCents != null) 'stake_amount_cents': stakeAmountCents,
       if (createdAt != null) 'created_at': createdAt,
+      if (settledAt != null) 'settled_at': settledAt,
     });
   }
 
@@ -1822,6 +1865,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     Value<String?>? stakeText,
     Value<int?>? stakeAmountCents,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? settledAt,
   }) {
     return DebtsCompanion(
       id: id ?? this.id,
@@ -1832,6 +1876,7 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       stakeText: stakeText ?? this.stakeText,
       stakeAmountCents: stakeAmountCents ?? this.stakeAmountCents,
       createdAt: createdAt ?? this.createdAt,
+      settledAt: settledAt ?? this.settledAt,
     );
   }
 
@@ -1864,6 +1909,9 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (settledAt.present) {
+      map['settled_at'] = Variable<DateTime>(settledAt.value);
+    }
     return map;
   }
 
@@ -1877,7 +1925,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('settledAt: $settledAt')
           ..write(')'))
         .toString();
   }
@@ -2668,6 +2717,7 @@ typedef $$DebtsTableCreateCompanionBuilder =
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
       Value<DateTime> createdAt,
+      Value<DateTime?> settledAt,
     });
 typedef $$DebtsTableUpdateCompanionBuilder =
     DebtsCompanion Function({
@@ -2679,6 +2729,7 @@ typedef $$DebtsTableUpdateCompanionBuilder =
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
       Value<DateTime> createdAt,
+      Value<DateTime?> settledAt,
     });
 
 class $$DebtsTableFilterComposer extends Composer<_$AppDatabase, $DebtsTable> {
@@ -2727,6 +2778,11 @@ class $$DebtsTableFilterComposer extends Composer<_$AppDatabase, $DebtsTable> {
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get settledAt => $composableBuilder(
+    column: $table.settledAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2779,6 +2835,11 @@ class $$DebtsTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get settledAt => $composableBuilder(
+    column: $table.settledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DebtsTableAnnotationComposer
@@ -2819,6 +2880,9 @@ class $$DebtsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get settledAt =>
+      $composableBuilder(column: $table.settledAt, builder: (column) => column);
 }
 
 class $$DebtsTableTableManager
@@ -2857,6 +2921,7 @@ class $$DebtsTableTableManager
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> settledAt = const Value.absent(),
               }) => DebtsCompanion(
                 id: id,
                 betId: betId,
@@ -2866,6 +2931,7 @@ class $$DebtsTableTableManager
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
                 createdAt: createdAt,
+                settledAt: settledAt,
               ),
           createCompanionCallback:
               ({
@@ -2877,6 +2943,7 @@ class $$DebtsTableTableManager
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> settledAt = const Value.absent(),
               }) => DebtsCompanion.insert(
                 id: id,
                 betId: betId,
@@ -2886,6 +2953,7 @@ class $$DebtsTableTableManager
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
                 createdAt: createdAt,
+                settledAt: settledAt,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
