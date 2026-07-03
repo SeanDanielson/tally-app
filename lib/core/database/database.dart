@@ -155,6 +155,36 @@ class DebtWithMembers {
   final Member toMember;
 }
 
+/// A single directional money balance between two members, after collapsing
+/// every money debt between them (in either direction) into one net amount:
+/// [fromMember] owes [toMember] [amountCents]. [amountCents] is always
+/// strictly positive — a fully offsetting pair produces no balance at all,
+/// rather than one worth zero.
+class NetMoneyBalance {
+  NetMoneyBalance({
+    required this.fromMember,
+    required this.toMember,
+    required this.amountCents,
+  });
+
+  final Member fromMember;
+  final Member toMember;
+  final int amountCents;
+}
+
+/// The full picture the Ledger tab presents: every pair of members' money
+/// debts collapsed into a single [NetMoneyBalance] each, alongside every
+/// chore/favor debt kept as its own discrete [DebtWithMembers] line item.
+/// Non-money debts are never netted against one another or against money.
+class LedgerEntries {
+  LedgerEntries({required this.moneyBalances, required this.nonMoneyDebts});
+
+  final List<NetMoneyBalance> moneyBalances;
+  final List<DebtWithMembers> nonMoneyDebts;
+
+  bool get isEmpty => moneyBalances.isEmpty && nonMoneyDebts.isEmpty;
+}
+
 /// The on-device Drift database.
 ///
 /// The [QueryExecutor] is injected so the app can hand in a real on-device
@@ -455,8 +485,9 @@ class AppDatabase extends _$AppDatabase {
   // --- Ledger -----------------------------------------------------------
 
   /// A live stream of every outstanding debt, newest first, each paired with
-  /// its from/to members. Slice 4 keeps this flat (no netting) — netting
-  /// arrives in a later slice.
+  /// its from/to members. Flat — no netting. Kept for callers (and tests)
+  /// that want the raw, un-collapsed debt rows; the Ledger tab itself reads
+  /// [watchLedgerEntries], which nets the money debts this stream also feeds.
   Stream<List<DebtWithMembers>> watchOutstandingDebts() {
     return _debtsQuery().watch().map(_mapDebtRows);
   }
@@ -464,6 +495,19 @@ class AppDatabase extends _$AppDatabase {
   /// One-shot read of the outstanding debts. Mirrors [watchOutstandingDebts].
   Future<List<DebtWithMembers>> getOutstandingDebts() {
     return _debtsQuery().get().then(_mapDebtRows);
+  }
+
+  /// A live stream of the Ledger tab's full picture: every pair of members'
+  /// money debts collapsed into one net [NetMoneyBalance] each, alongside
+  /// every chore/favor debt as a discrete, un-netted line item.
+  Stream<LedgerEntries> watchLedgerEntries() {
+    return _debtsQuery().watch().map(_buildLedgerEntries);
+  }
+
+  /// One-shot read of the Ledger tab's full picture. Mirrors
+  /// [watchLedgerEntries].
+  Future<LedgerEntries> getLedgerEntries() {
+    return _debtsQuery().get().then(_buildLedgerEntries);
   }
 
   JoinedSelectStatement<HasResultSet, dynamic> _debtsQuery() {
@@ -487,6 +531,77 @@ class AppDatabase extends _$AppDatabase {
           toMember: row.readTable(toMembers),
         ),
     ];
+  }
+
+  /// Collapses the flat debt rows into netted money balances plus discrete
+  /// non-money debts.
+  ///
+  /// Every money debt between the same two members — regardless of
+  /// direction — is folded into a single running signed total for that pair;
+  /// the sign tracks which of the two (by lower member id) is on the hook.
+  /// A pair whose debts fully offset nets to zero and is dropped, so no
+  /// balance is shown between those two people. Chore/favor debts are never
+  /// touched by this: each stays its own [DebtWithMembers] entry.
+  LedgerEntries _buildLedgerEntries(List<TypedResult> rows) {
+    final debtsWithMembers = _mapDebtRows(rows);
+    final nonMoneyDebts = <DebtWithMembers>[];
+
+    // Keyed by the pair of member ids (lower id first) so both directions of
+    // a debt between the same two people land on the same running total.
+    final netCentsByPair = <(int, int), int>{};
+    final membersByPair = <(int, int), (Member, Member)>{};
+
+    for (final entry in debtsWithMembers) {
+      if (entry.debt.currency != WagerCurrency.money) {
+        nonMoneyDebts.add(entry);
+        continue;
+      }
+
+      final amount = entry.debt.stakeAmountCents ?? 0;
+      final fromId = entry.fromMember.id;
+      final toId = entry.toMember.id;
+      final lowFirst = fromId < toId;
+      final pairKey = lowFirst ? (fromId, toId) : (toId, fromId);
+      // Positive means the lower-id member owes the higher-id member;
+      // negative means the reverse.
+      final signedAmount = lowFirst ? amount : -amount;
+
+      netCentsByPair.update(
+        pairKey,
+        (net) => net + signedAmount,
+        ifAbsent: () => signedAmount,
+      );
+      membersByPair.putIfAbsent(
+        pairKey,
+        () => lowFirst
+            ? (entry.fromMember, entry.toMember)
+            : (entry.toMember, entry.fromMember),
+      );
+    }
+
+    final moneyBalances = <NetMoneyBalance>[];
+    for (final MapEntry(key: pairKey, value: net) in netCentsByPair.entries) {
+      if (net == 0) continue;
+      final (lowMember, highMember) = membersByPair[pairKey]!;
+      moneyBalances.add(
+        net > 0
+            ? NetMoneyBalance(
+                fromMember: lowMember,
+                toMember: highMember,
+                amountCents: net,
+              )
+            : NetMoneyBalance(
+                fromMember: highMember,
+                toMember: lowMember,
+                amountCents: -net,
+              ),
+      );
+    }
+
+    return LedgerEntries(
+      moneyBalances: moneyBalances,
+      nonMoneyDebts: nonMoneyDebts,
+    );
   }
 
   // --- Standings ----------------------------------------------------------
