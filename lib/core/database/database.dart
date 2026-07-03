@@ -4,9 +4,15 @@ part 'database.g.dart';
 
 /// The two shapes a bet can take. A [competition] is several players with one
 /// eventual winner (e.g. board game night); a [proposition] is people taking
-/// sides on an outcome (e.g. "will it rain?"). Slice 3 builds competitions;
-/// propositions arrive in a later slice but share this table.
+/// sides on an outcome (e.g. "will it rain?").
 enum BetType { competition, proposition }
+
+/// The two sides of a Proposition bet. A participant is assigned to exactly
+/// one; resolution declares one the winner and the other the loser. The
+/// side's human-readable name (e.g. "Yes"/"No") lives on the [Bets] row as
+/// [Bets.sideALabel]/[Bets.sideBLabel] — this enum only distinguishes which
+/// one a participant or a debt refers to.
+enum PropositionSide { sideA, sideB }
 
 /// What a bet is wagered in. [money] stakes carry a numeric amount; [chore] and
 /// [favor] stakes are free text ("does the dishes for 3 days").
@@ -44,6 +50,12 @@ class BetStatusConverter extends TypeConverter<BetStatus, String> {
   String toSql(BetStatus value) => value.name;
 }
 
+/// Parses a stored proposition-side token (a [PropositionSide]'s enum name)
+/// back into the enum, or null if the column itself is null — the case for
+/// every Competition participant/debt, which has no notion of "side".
+PropositionSide? propositionSideFromDb(String? value) =>
+    value == null ? null : PropositionSide.values.byName(value);
+
 /// A minimal key/value store.
 ///
 /// In the walking skeleton this exists only to prove the full persistence
@@ -71,12 +83,13 @@ class Members extends Table {
   DateTimeColumn get createdAt =>
       dateTime().withDefault(currentDateAndTime)();
 
-  /// All-time competitions won. Incremented when a resolved bet names this
-  /// member the winner; decremented again if that resolution is ever undone.
+  /// All-time bets won. Incremented when a resolved Competition names this
+  /// member the winner, or a resolved Proposition names their side the
+  /// winner. Decremented again if that resolution is ever undone.
   IntColumn get wins => integer().withDefault(const Constant(0))();
 
-  /// All-time competitions lost. Incremented for every other participant when
-  /// a bet resolves.
+  /// All-time bets lost. Incremented for every other Competition participant,
+  /// or every member of a Proposition's losing side, when a bet resolves.
   IntColumn get losses => integer().withDefault(const Constant(0))();
 }
 
@@ -89,6 +102,9 @@ class Members extends Table {
 /// [stakeText]. Exactly one is populated, per the [currency]. Participants live
 /// in [BetParticipants]. A bet is live the moment it is created — there is no
 /// accept/join step — and starts [BetStatus.open].
+///
+/// A Proposition additionally carries [sideALabel]/[sideBLabel] — the free-text
+/// names of its two sides (e.g. "Yes"/"No"), null for a Competition.
 class Bets extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get title => text().withLength(min: 1)();
@@ -102,39 +118,66 @@ class Bets extends Table {
   /// Cents (not a floating dollar amount) so ledger totals stay exact.
   IntColumn get stakeAmountCents => integer().nullable()();
 
+  /// The [PropositionSide.sideA] label (e.g. "Yes"). Null for a Competition.
+  TextColumn get sideALabel => text().nullable()();
+
+  /// The [PropositionSide.sideB] label (e.g. "No"). Null for a Competition.
+  TextColumn get sideBLabel => text().nullable()();
+
   TextColumn get status =>
       text().map(const BetStatusConverter()).withDefault(const Constant('open'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
 /// Join row linking a [Bets] row to a participating [Members] row. A bet has
-/// one of these per participant. For competitions this is simply the field of
-/// players; proposition sides are layered on in a later slice.
+/// one of these per participant. For a Competition this is simply the field of
+/// players ([side] is null); for a Proposition, [side] names which of the
+/// bet's two sides this participant is on.
 class BetParticipants extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get betId => integer()();
   IntColumn get memberId => integer()();
+
+  /// The stored enum name of a [PropositionSide], or null for a Competition
+  /// participant. Kept as a plain column (rather than a [TypeConverter]) since
+  /// converters over a nullable column add ceremony this simple flag doesn't
+  /// need; [propositionSideFromDb] does the parsing where it's read.
+  TextColumn get side => text().nullable()();
 }
 
 /// A bet together with its participating members — the shape the Bets tab reads
 /// to list open bets. Kept as a plain read model so the UI never has to stitch
-/// the join together itself.
+/// the join together itself. For a Proposition, [sides] maps each participant's
+/// member id to the [PropositionSide] they're on; it's empty for a Competition.
 class BetWithParticipants {
-  BetWithParticipants({required this.bet, required this.participants});
+  BetWithParticipants({
+    required this.bet,
+    required this.participants,
+    required this.sides,
+  });
 
   final Bet bet;
   final List<Member> participants;
+  final Map<int, PropositionSide> sides;
 }
 
-/// A debt created by resolving a bet: [fromMember] owes [toMember] the stake
-/// carried over from the bet that created it (money as [stakeAmountCents],
-/// chore/favor as [stakeText]). Ledger netting and settling are later slices;
-/// for now every debt is a flat, outstanding line item.
+/// A debt created by resolving a bet.
+///
+/// A Competition debt is per-person: [fromMemberId] owes [toMemberId], with
+/// [fromSideLabel]/[toSideLabel] left null. A Proposition debt is recorded
+/// once at the side level — the losing side owes the winning side — so
+/// instead [fromMemberId]/[toMemberId] are null and [fromSideLabel] /
+/// [toSideLabel] carry the losing/winning side's label. Either shape carries
+/// the same stake ([stakeAmountCents] for money, [stakeText] for chore/favor).
+/// Ledger netting and settling are later slices; for now every debt is a flat,
+/// outstanding line item.
 class Debts extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get betId => integer()();
-  IntColumn get fromMemberId => integer()();
-  IntColumn get toMemberId => integer()();
+  IntColumn get fromMemberId => integer().nullable()();
+  IntColumn get toMemberId => integer().nullable()();
+  TextColumn get fromSideLabel => text().nullable()();
+  TextColumn get toSideLabel => text().nullable()();
   TextColumn get currency => text().map(const WagerCurrencyConverter())();
   TextColumn get stakeText => text().nullable()();
   IntColumn get stakeAmountCents => integer().nullable()();
@@ -142,7 +185,8 @@ class Debts extends Table {
 }
 
 /// A debt paired with the members on each side — the shape the Ledger tab
-/// reads.
+/// reads. [fromMember]/[toMember] are null for a side-level Proposition debt;
+/// [debt.fromSideLabel]/[debt.toSideLabel] name the sides instead.
 class DebtWithMembers {
   DebtWithMembers({
     required this.debt,
@@ -151,8 +195,8 @@ class DebtWithMembers {
   });
 
   final Debt debt;
-  final Member fromMember;
-  final Member toMember;
+  final Member? fromMember;
+  final Member? toMember;
 }
 
 /// The on-device Drift database.
@@ -165,7 +209,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -182,6 +226,21 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(members, members.wins);
         await m.addColumn(members, members.losses);
         await m.createTable(debts);
+      }
+      if (from < 5) {
+        await m.addColumn(bets, bets.sideALabel);
+        await m.addColumn(bets, bets.sideBLabel);
+        await m.addColumn(betParticipants, betParticipants.side);
+        // fromMemberId/toMemberId become nullable and fromSideLabel/
+        // toSideLabel are new; rebuild the table against the current
+        // definition rather than trying to relax a NOT NULL constraint
+        // in place (SQLite has no ALTER COLUMN for that).
+        await m.alterTable(
+          TableMigration(
+            debts,
+            newColumns: [debts.fromSideLabel, debts.toSideLabel],
+          ),
+        );
       }
     },
   );
@@ -313,6 +372,104 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Creates a live Proposition bet and returns its generated id.
+  ///
+  /// A proposition is people taking sides on a yes/no-style outcome. Instead of
+  /// individual entrants, every participant is assigned to one of two labelled
+  /// sides ([sideALabel]/[sideBLabel], e.g. "Yes"/"No"). It is written with its
+  /// participants in a single transaction so a bet never exists half-created.
+  /// The stake follows the same [stakeText]/[stakeAmountCents] contract as
+  /// [createCompetition]. Each side needs at least one participant, and a
+  /// member may only be on one side.
+  Future<int> createProposition({
+    required String title,
+    required WagerCurrency currency,
+    String? stakeText,
+    int? stakeAmountCents,
+    required String sideALabel,
+    required String sideBLabel,
+    required List<int> sideAMemberIds,
+    required List<int> sideBMemberIds,
+  }) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw ArgumentError.value(title, 'title', 'A bet needs a title');
+    }
+    final trimmedSideALabel = sideALabel.trim();
+    final trimmedSideBLabel = sideBLabel.trim();
+    if (trimmedSideALabel.isEmpty || trimmedSideBLabel.isEmpty) {
+      throw ArgumentError.value(
+        sideALabel,
+        'sideALabel',
+        'Both sides need a label',
+      );
+    }
+    if (sideAMemberIds.isEmpty || sideBMemberIds.isEmpty) {
+      throw ArgumentError.value(
+        sideAMemberIds,
+        'sideAMemberIds',
+        'A proposition needs at least one participant on each side',
+      );
+    }
+    if (sideAMemberIds.toSet().intersection(sideBMemberIds.toSet()).isNotEmpty) {
+      throw ArgumentError.value(
+        sideBMemberIds,
+        'sideBMemberIds',
+        'A member cannot be on both sides of a proposition',
+      );
+    }
+    final trimmedStakeText = stakeText?.trim();
+    if (currency == WagerCurrency.money) {
+      if (stakeAmountCents == null || stakeAmountCents <= 0) {
+        throw ArgumentError.value(
+          stakeAmountCents,
+          'stakeAmountCents',
+          'A money bet needs a positive amount',
+        );
+      }
+    } else {
+      if (trimmedStakeText == null || trimmedStakeText.isEmpty) {
+        throw ArgumentError.value(
+          stakeText,
+          'stakeText',
+          'A ${currency.name} bet needs a stake description',
+        );
+      }
+    }
+
+    final isMoney = currency == WagerCurrency.money;
+    return transaction(() async {
+      final betId = await into(bets).insert(
+        BetsCompanion.insert(
+          title: trimmedTitle,
+          type: BetType.proposition,
+          currency: currency,
+          stakeText: Value(isMoney ? null : trimmedStakeText),
+          stakeAmountCents: Value(isMoney ? stakeAmountCents : null),
+          sideALabel: Value(trimmedSideALabel),
+          sideBLabel: Value(trimmedSideBLabel),
+        ),
+      );
+      await batch((b) {
+        b.insertAll(betParticipants, [
+          for (final memberId in sideAMemberIds)
+            BetParticipantsCompanion.insert(
+              betId: betId,
+              memberId: memberId,
+              side: Value(PropositionSide.sideA.name),
+            ),
+          for (final memberId in sideBMemberIds)
+            BetParticipantsCompanion.insert(
+              betId: betId,
+              memberId: memberId,
+              side: Value(PropositionSide.sideB.name),
+            ),
+        ]);
+      });
+      return betId;
+    });
+  }
+
   /// A live stream of open (unresolved) bets, newest first, each paired with
   /// its participating members. Riverpod turns this into a reactive Bets list.
   Stream<List<BetWithParticipants>> watchOpenBets() {
@@ -357,11 +514,17 @@ class AppDatabase extends _$AppDatabase {
       final bet = row.readTable(bets);
       final entry = grouped.putIfAbsent(
         bet.id,
-        () => BetWithParticipants(bet: bet, participants: []),
+        () => BetWithParticipants(bet: bet, participants: [], sides: {}),
       );
       final member = row.readTableOrNull(members);
       if (member != null) {
         entry.participants.add(member);
+        final side = propositionSideFromDb(
+          row.readTableOrNull(betParticipants)?.side,
+        );
+        if (side != null) {
+          entry.sides[member.id] = side;
+        }
       }
     }
     return grouped.values.toList();
@@ -414,8 +577,8 @@ class AppDatabase extends _$AppDatabase {
           for (final loserId in loserIds)
             DebtsCompanion.insert(
               betId: betId,
-              fromMemberId: loserId,
-              toMemberId: winnerMemberId,
+              fromMemberId: Value(loserId),
+              toMemberId: Value(winnerMemberId),
               currency: bet.currency,
               stakeText: Value(bet.stakeText),
               stakeAmountCents: Value(bet.stakeAmountCents),
@@ -427,6 +590,84 @@ class AppDatabase extends _$AppDatabase {
         await _incrementLosses(loserId);
       }
       await _incrementWins(winnerMemberId);
+
+      await (update(bets)..where((b) => b.id.equals(betId))).write(
+        const BetsCompanion(status: Value(BetStatus.resolved)),
+      );
+    });
+  }
+
+  /// Resolves an open Proposition by declaring [winningSide] the winner.
+  ///
+  /// In one transaction: exactly one [Debts] row is written at the side level
+  /// — the losing side owes the bet's stake to the winning side, named by
+  /// their labels rather than any individual member — every member of the
+  /// winning side gets a win, every member of the losing side gets a loss, and
+  /// the bet flips to [BetStatus.resolved] — dropping it out of
+  /// [watchOpenBets].
+  Future<void> resolveProposition({
+    required int betId,
+    required PropositionSide winningSide,
+  }) {
+    return transaction(() async {
+      final bet = await (select(
+        bets,
+      )..where((b) => b.id.equals(betId))).getSingleOrNull();
+      if (bet == null) {
+        throw ArgumentError.value(betId, 'betId', 'No such bet');
+      }
+      if (bet.type != BetType.proposition) {
+        throw ArgumentError.value(
+          betId,
+          'betId',
+          'Only a Proposition can be resolved with a winning side',
+        );
+      }
+      if (bet.status != BetStatus.open) {
+        throw StateError('Bet $betId is not open');
+      }
+
+      final participantRows = await (select(
+        betParticipants,
+      )..where((p) => p.betId.equals(betId))).get();
+      final winnerIds = [
+        for (final p in participantRows)
+          if (propositionSideFromDb(p.side) == winningSide) p.memberId,
+      ];
+      final loserIds = [
+        for (final p in participantRows)
+          if (propositionSideFromDb(p.side) != winningSide) p.memberId,
+      ];
+      if (winnerIds.isEmpty || loserIds.isEmpty) {
+        throw StateError(
+          'Bet $betId needs participants on both sides to resolve',
+        );
+      }
+
+      final winningLabel = winningSide == PropositionSide.sideA
+          ? bet.sideALabel!
+          : bet.sideBLabel!;
+      final losingLabel = winningSide == PropositionSide.sideA
+          ? bet.sideBLabel!
+          : bet.sideALabel!;
+
+      await into(debts).insert(
+        DebtsCompanion.insert(
+          betId: betId,
+          fromSideLabel: Value(losingLabel),
+          toSideLabel: Value(winningLabel),
+          currency: bet.currency,
+          stakeText: Value(bet.stakeText),
+          stakeAmountCents: Value(bet.stakeAmountCents),
+        ),
+      );
+
+      for (final winnerId in winnerIds) {
+        await _incrementWins(winnerId);
+      }
+      for (final loserId in loserIds) {
+        await _incrementLosses(loserId);
+      }
 
       await (update(bets)..where((b) => b.id.equals(betId))).write(
         const BetsCompanion(status: Value(BetStatus.resolved)),
@@ -455,8 +696,8 @@ class AppDatabase extends _$AppDatabase {
   // --- Ledger -----------------------------------------------------------
 
   /// A live stream of every outstanding debt, newest first, each paired with
-  /// its from/to members. Slice 4 keeps this flat (no netting) — netting
-  /// arrives in a later slice.
+  /// its from/to members (null for a side-level Proposition debt). Slice 4
+  /// keeps this flat (no netting) — netting arrives in a later slice.
   Stream<List<DebtWithMembers>> watchOutstandingDebts() {
     return _debtsQuery().watch().map(_mapDebtRows);
   }
@@ -472,8 +713,10 @@ class AppDatabase extends _$AppDatabase {
           (d) => OrderingTerm(expression: d.id, mode: OrderingMode.desc),
         ]))
         .join([
-      innerJoin(members, members.id.equalsExp(debts.fromMemberId)),
-      innerJoin(toMembers, toMembers.id.equalsExp(debts.toMemberId)),
+      // Left outer: a side-level Proposition debt has no member on either
+      // end, only a side label.
+      leftOuterJoin(members, members.id.equalsExp(debts.fromMemberId)),
+      leftOuterJoin(toMembers, toMembers.id.equalsExp(debts.toMemberId)),
     ]);
   }
 
@@ -483,8 +726,8 @@ class AppDatabase extends _$AppDatabase {
       for (final row in rows)
         DebtWithMembers(
           debt: row.readTable(debts),
-          fromMember: row.readTable(members),
-          toMember: row.readTable(toMembers),
+          fromMember: row.readTableOrNull(members),
+          toMember: row.readTableOrNull(toMembers),
         ),
     ];
   }

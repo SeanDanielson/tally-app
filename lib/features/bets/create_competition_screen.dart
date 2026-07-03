@@ -6,6 +6,7 @@ import '../roster/member_identifier.dart';
 import '../roster/roster_providers.dart';
 import 'bet_formatting.dart';
 import 'bets_providers.dart';
+import 'wager_fields.dart';
 
 /// Create flow for a Competition bet: several players, one eventual winner.
 ///
@@ -106,30 +107,12 @@ class _CreateCompetitionScreenState
               const SizedBox(height: 24),
               Text('Wager', style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
-              SegmentedButton<WagerCurrency>(
-                segments: const [
-                  ButtonSegment(
-                    value: WagerCurrency.chore,
-                    label: Text('Chore'),
-                    icon: Icon(Icons.cleaning_services_outlined),
-                  ),
-                  ButtonSegment(
-                    value: WagerCurrency.favor,
-                    label: Text('Favor'),
-                    icon: Icon(Icons.volunteer_activism_outlined),
-                  ),
-                  ButtonSegment(
-                    value: WagerCurrency.money,
-                    label: Text('Money'),
-                    icon: Icon(Icons.attach_money),
-                  ),
-                ],
-                selected: {_currency},
-                onSelectionChanged: (selection) =>
-                    setState(() => _currency = selection.first),
+              WagerCurrencySelector(
+                currency: _currency,
+                onChanged: (currency) => setState(() => _currency = currency),
               ),
               const SizedBox(height: 20),
-              _StakeField(
+              StakeField(
                 controller: _stakeController,
                 isMoney: _isMoney,
                 onChanged: () => setState(() {}),
@@ -188,39 +171,6 @@ class _CreateCompetitionScreenState
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The stake input, which changes shape with the currency: a numeric dollar
-/// field for money, a free-text field for a chore or favor.
-class _StakeField extends StatelessWidget {
-  const _StakeField({
-    required this.controller,
-    required this.isMoney,
-    required this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final bool isMoney;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      keyboardType: isMoney
-          ? const TextInputType.numberWithOptions(decimal: true)
-          : TextInputType.text,
-      textCapitalization:
-          isMoney ? TextCapitalization.none : TextCapitalization.sentences,
-      decoration: InputDecoration(
-        labelText: 'Stake',
-        prefixText: isMoney ? '\$ ' : null,
-        hintText: isMoney ? '10.00' : 'e.g. does the dishes for 3 days',
-        border: const OutlineInputBorder(),
-      ),
-      onChanged: (_) => onChanged(),
     );
   }
 }

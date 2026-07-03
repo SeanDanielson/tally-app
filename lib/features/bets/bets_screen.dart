@@ -10,7 +10,8 @@ import 'bet_formatting.dart';
 import 'bets_providers.dart';
 
 /// The Bets tab: every open (unresolved) bet, newest first, with a button to
-/// post a new one and, for a Competition, a way to resolve it.
+/// post a new one and a way to resolve it — Competition and Proposition each
+/// with their own tailored create and resolve flow.
 class BetsScreen extends ConsumerWidget {
   const BetsScreen({super.key});
 
@@ -20,7 +21,7 @@ class BetsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Bets')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push(Routes.newCompetition),
+        onPressed: () => _showNewBetSheet(context),
         icon: const Icon(Icons.add),
         label: const Text('New bet'),
       ),
@@ -34,6 +35,39 @@ class BetsScreen extends ConsumerWidget {
                 message: 'Post a bet and it will show up here.',
               )
             : _OpenBetsList(bets: bets),
+      ),
+    );
+  }
+
+  /// Lets the member choose which tailored create flow to open: Competition
+  /// (several players, one winner) or Proposition (people take sides).
+  Future<void> _showNewBetSheet(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.emoji_events_outlined),
+              title: const Text('Competition'),
+              subtitle: const Text('Several players, one winner'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push(Routes.newCompetition);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.balance_outlined),
+              title: const Text('Proposition'),
+              subtitle: const Text('People take sides on an outcome'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push(Routes.newProposition);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -91,17 +125,18 @@ class _BetCard extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            _ParticipantAvatars(participants: entry.participants),
-            if (bet.type == BetType.competition) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonal(
-                  onPressed: () => _showResolveSheet(context, ref),
-                  child: const Text('Resolve'),
-                ),
+            if (bet.type == BetType.proposition)
+              _SidesParticipants(entry: entry)
+            else
+              _ParticipantAvatars(participants: entry.participants),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonal(
+                onPressed: () => _showResolveSheet(context, ref),
+                child: const Text('Resolve'),
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -111,7 +146,52 @@ class _BetCard extends ConsumerWidget {
   Future<void> _showResolveSheet(BuildContext context, WidgetRef ref) {
     return showModalBottomSheet<void>(
       context: context,
-      builder: (context) => _ResolveCompetitionSheet(entry: entry),
+      builder: (context) => entry.bet.type == BetType.competition
+          ? _ResolveCompetitionSheet(entry: entry)
+          : _ResolvePropositionSheet(entry: entry),
+    );
+  }
+}
+
+/// A Proposition's participants, grouped into their two labelled sides.
+class _SidesParticipants extends StatelessWidget {
+  const _SidesParticipants({required this.entry});
+
+  final BetWithParticipants entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bet = entry.bet;
+    final sideA = [
+      for (final member in entry.participants)
+        if (entry.sides[member.id] == PropositionSide.sideA) member,
+    ];
+    final sideB = [
+      for (final member in entry.participants)
+        if (entry.sides[member.id] == PropositionSide.sideB) member,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          bet.sideALabel ?? 'Side A',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        _ParticipantAvatars(participants: sideA),
+        const SizedBox(height: 10),
+        Text(
+          bet.sideBLabel ?? 'Side B',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        _ParticipantAvatars(participants: sideB),
+      ],
     );
   }
 }
@@ -158,6 +238,65 @@ class _ResolveCompetitionSheet extends ConsumerWidget {
                   navigator.pop();
                 },
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A bottom sheet that declares the winning side of a Proposition and
+/// resolves it. The debt is recorded once at the side level — the losing side
+/// owes the winning side — and every member of the losing side gets a loss
+/// while every member of the winning side gets a win.
+class _ResolvePropositionSheet extends ConsumerWidget {
+  const _ResolvePropositionSheet({required this.entry});
+
+  final BetWithParticipants entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final bet = entry.bet;
+    final sideAMembers = [
+      for (final member in entry.participants)
+        if (entry.sides[member.id] == PropositionSide.sideA) member,
+    ];
+    final sideBMembers = [
+      for (final member in entry.participants)
+        if (entry.sides[member.id] == PropositionSide.sideB) member,
+    ];
+
+    Future<void> resolve(PropositionSide winningSide) async {
+      final navigator = Navigator.of(context);
+      await ref
+          .read(betsRepositoryProvider)
+          .resolveProposition(betId: bet.id, winningSide: winningSide);
+      navigator.pop();
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Which side won "${bet.title}"?',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              title: Text(bet.sideALabel ?? 'Side A'),
+              subtitle: Text(sideAMembers.map((m) => m.name).join(', ')),
+              onTap: () => resolve(PropositionSide.sideA),
+            ),
+            ListTile(
+              title: Text(bet.sideBLabel ?? 'Side B'),
+              subtitle: Text(sideBMembers.map((m) => m.name).join(', ')),
+              onTap: () => resolve(PropositionSide.sideB),
+            ),
           ],
         ),
       ),

@@ -387,12 +387,13 @@ class Member extends DataClass implements Insertable<Member> {
   final String identifier;
   final DateTime createdAt;
 
-  /// All-time competitions won. Incremented when a resolved bet names this
-  /// member the winner; decremented again if that resolution is ever undone.
+  /// All-time bets won. Incremented when a resolved Competition names this
+  /// member the winner, or a resolved Proposition names their side the
+  /// winner. Decremented again if that resolution is ever undone.
   final int wins;
 
-  /// All-time competitions lost. Incremented for every other participant when
-  /// a bet resolves.
+  /// All-time bets lost. Incremented for every other Competition participant,
+  /// or every member of a Proposition's losing side, when a bet resolves.
   final int losses;
   const Member({
     required this.id,
@@ -674,6 +675,28 @@ class $BetsTable extends Bets with TableInfo<$BetsTable, Bet> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _sideALabelMeta = const VerificationMeta(
+    'sideALabel',
+  );
+  @override
+  late final GeneratedColumn<String> sideALabel = GeneratedColumn<String>(
+    'side_a_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sideBLabelMeta = const VerificationMeta(
+    'sideBLabel',
+  );
+  @override
+  late final GeneratedColumn<String> sideBLabel = GeneratedColumn<String>(
+    'side_b_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   late final GeneratedColumnWithTypeConverter<BetStatus, String> status =
       GeneratedColumn<String>(
@@ -704,6 +727,8 @@ class $BetsTable extends Bets with TableInfo<$BetsTable, Bet> {
     currency,
     stakeText,
     stakeAmountCents,
+    sideALabel,
+    sideBLabel,
     status,
     createdAt,
   ];
@@ -742,6 +767,24 @@ class $BetsTable extends Bets with TableInfo<$BetsTable, Bet> {
         stakeAmountCents.isAcceptableOrUnknown(
           data['stake_amount_cents']!,
           _stakeAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('side_a_label')) {
+      context.handle(
+        _sideALabelMeta,
+        sideALabel.isAcceptableOrUnknown(
+          data['side_a_label']!,
+          _sideALabelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('side_b_label')) {
+      context.handle(
+        _sideBLabelMeta,
+        sideBLabel.isAcceptableOrUnknown(
+          data['side_b_label']!,
+          _sideBLabelMeta,
         ),
       );
     }
@@ -788,6 +831,14 @@ class $BetsTable extends Bets with TableInfo<$BetsTable, Bet> {
         DriftSqlType.int,
         data['${effectivePrefix}stake_amount_cents'],
       ),
+      sideALabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}side_a_label'],
+      ),
+      sideBLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}side_b_label'],
+      ),
       status: $BetsTable.$converterstatus.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -826,6 +877,12 @@ class Bet extends DataClass implements Insertable<Bet> {
   /// Whole-cent stake amount for a money bet; null for a chore/favor bet.
   /// Cents (not a floating dollar amount) so ledger totals stay exact.
   final int? stakeAmountCents;
+
+  /// The [PropositionSide.sideA] label (e.g. "Yes"). Null for a Competition.
+  final String? sideALabel;
+
+  /// The [PropositionSide.sideB] label (e.g. "No"). Null for a Competition.
+  final String? sideBLabel;
   final BetStatus status;
   final DateTime createdAt;
   const Bet({
@@ -835,6 +892,8 @@ class Bet extends DataClass implements Insertable<Bet> {
     required this.currency,
     this.stakeText,
     this.stakeAmountCents,
+    this.sideALabel,
+    this.sideBLabel,
     required this.status,
     required this.createdAt,
   });
@@ -857,6 +916,12 @@ class Bet extends DataClass implements Insertable<Bet> {
     if (!nullToAbsent || stakeAmountCents != null) {
       map['stake_amount_cents'] = Variable<int>(stakeAmountCents);
     }
+    if (!nullToAbsent || sideALabel != null) {
+      map['side_a_label'] = Variable<String>(sideALabel);
+    }
+    if (!nullToAbsent || sideBLabel != null) {
+      map['side_b_label'] = Variable<String>(sideBLabel);
+    }
     {
       map['status'] = Variable<String>(
         $BetsTable.$converterstatus.toSql(status),
@@ -878,6 +943,12 @@ class Bet extends DataClass implements Insertable<Bet> {
       stakeAmountCents: stakeAmountCents == null && nullToAbsent
           ? const Value.absent()
           : Value(stakeAmountCents),
+      sideALabel: sideALabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sideALabel),
+      sideBLabel: sideBLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sideBLabel),
       status: Value(status),
       createdAt: Value(createdAt),
     );
@@ -895,6 +966,8 @@ class Bet extends DataClass implements Insertable<Bet> {
       currency: serializer.fromJson<WagerCurrency>(json['currency']),
       stakeText: serializer.fromJson<String?>(json['stakeText']),
       stakeAmountCents: serializer.fromJson<int?>(json['stakeAmountCents']),
+      sideALabel: serializer.fromJson<String?>(json['sideALabel']),
+      sideBLabel: serializer.fromJson<String?>(json['sideBLabel']),
       status: serializer.fromJson<BetStatus>(json['status']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -909,6 +982,8 @@ class Bet extends DataClass implements Insertable<Bet> {
       'currency': serializer.toJson<WagerCurrency>(currency),
       'stakeText': serializer.toJson<String?>(stakeText),
       'stakeAmountCents': serializer.toJson<int?>(stakeAmountCents),
+      'sideALabel': serializer.toJson<String?>(sideALabel),
+      'sideBLabel': serializer.toJson<String?>(sideBLabel),
       'status': serializer.toJson<BetStatus>(status),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -921,6 +996,8 @@ class Bet extends DataClass implements Insertable<Bet> {
     WagerCurrency? currency,
     Value<String?> stakeText = const Value.absent(),
     Value<int?> stakeAmountCents = const Value.absent(),
+    Value<String?> sideALabel = const Value.absent(),
+    Value<String?> sideBLabel = const Value.absent(),
     BetStatus? status,
     DateTime? createdAt,
   }) => Bet(
@@ -932,6 +1009,8 @@ class Bet extends DataClass implements Insertable<Bet> {
     stakeAmountCents: stakeAmountCents.present
         ? stakeAmountCents.value
         : this.stakeAmountCents,
+    sideALabel: sideALabel.present ? sideALabel.value : this.sideALabel,
+    sideBLabel: sideBLabel.present ? sideBLabel.value : this.sideBLabel,
     status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -945,6 +1024,12 @@ class Bet extends DataClass implements Insertable<Bet> {
       stakeAmountCents: data.stakeAmountCents.present
           ? data.stakeAmountCents.value
           : this.stakeAmountCents,
+      sideALabel: data.sideALabel.present
+          ? data.sideALabel.value
+          : this.sideALabel,
+      sideBLabel: data.sideBLabel.present
+          ? data.sideBLabel.value
+          : this.sideBLabel,
       status: data.status.present ? data.status.value : this.status,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -959,6 +1044,8 @@ class Bet extends DataClass implements Insertable<Bet> {
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
+          ..write('sideALabel: $sideALabel, ')
+          ..write('sideBLabel: $sideBLabel, ')
           ..write('status: $status, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -973,6 +1060,8 @@ class Bet extends DataClass implements Insertable<Bet> {
     currency,
     stakeText,
     stakeAmountCents,
+    sideALabel,
+    sideBLabel,
     status,
     createdAt,
   );
@@ -986,6 +1075,8 @@ class Bet extends DataClass implements Insertable<Bet> {
           other.currency == this.currency &&
           other.stakeText == this.stakeText &&
           other.stakeAmountCents == this.stakeAmountCents &&
+          other.sideALabel == this.sideALabel &&
+          other.sideBLabel == this.sideBLabel &&
           other.status == this.status &&
           other.createdAt == this.createdAt);
 }
@@ -997,6 +1088,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
   final Value<WagerCurrency> currency;
   final Value<String?> stakeText;
   final Value<int?> stakeAmountCents;
+  final Value<String?> sideALabel;
+  final Value<String?> sideBLabel;
   final Value<BetStatus> status;
   final Value<DateTime> createdAt;
   const BetsCompanion({
@@ -1006,6 +1099,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
     this.currency = const Value.absent(),
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
+    this.sideALabel = const Value.absent(),
+    this.sideBLabel = const Value.absent(),
     this.status = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -1016,6 +1111,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
     required WagerCurrency currency,
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
+    this.sideALabel = const Value.absent(),
+    this.sideBLabel = const Value.absent(),
     this.status = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : title = Value(title),
@@ -1028,6 +1125,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
     Expression<String>? currency,
     Expression<String>? stakeText,
     Expression<int>? stakeAmountCents,
+    Expression<String>? sideALabel,
+    Expression<String>? sideBLabel,
     Expression<String>? status,
     Expression<DateTime>? createdAt,
   }) {
@@ -1038,6 +1137,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
       if (currency != null) 'currency': currency,
       if (stakeText != null) 'stake_text': stakeText,
       if (stakeAmountCents != null) 'stake_amount_cents': stakeAmountCents,
+      if (sideALabel != null) 'side_a_label': sideALabel,
+      if (sideBLabel != null) 'side_b_label': sideBLabel,
       if (status != null) 'status': status,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -1050,6 +1151,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
     Value<WagerCurrency>? currency,
     Value<String?>? stakeText,
     Value<int?>? stakeAmountCents,
+    Value<String?>? sideALabel,
+    Value<String?>? sideBLabel,
     Value<BetStatus>? status,
     Value<DateTime>? createdAt,
   }) {
@@ -1060,6 +1163,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
       currency: currency ?? this.currency,
       stakeText: stakeText ?? this.stakeText,
       stakeAmountCents: stakeAmountCents ?? this.stakeAmountCents,
+      sideALabel: sideALabel ?? this.sideALabel,
+      sideBLabel: sideBLabel ?? this.sideBLabel,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1090,6 +1195,12 @@ class BetsCompanion extends UpdateCompanion<Bet> {
     if (stakeAmountCents.present) {
       map['stake_amount_cents'] = Variable<int>(stakeAmountCents.value);
     }
+    if (sideALabel.present) {
+      map['side_a_label'] = Variable<String>(sideALabel.value);
+    }
+    if (sideBLabel.present) {
+      map['side_b_label'] = Variable<String>(sideBLabel.value);
+    }
     if (status.present) {
       map['status'] = Variable<String>(
         $BetsTable.$converterstatus.toSql(status.value),
@@ -1110,6 +1221,8 @@ class BetsCompanion extends UpdateCompanion<Bet> {
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
+          ..write('sideALabel: $sideALabel, ')
+          ..write('sideBLabel: $sideBLabel, ')
           ..write('status: $status, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1156,8 +1269,17 @@ class $BetParticipantsTable extends BetParticipants
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _sideMeta = const VerificationMeta('side');
   @override
-  List<GeneratedColumn> get $columns => [id, betId, memberId];
+  late final GeneratedColumn<String> side = GeneratedColumn<String>(
+    'side',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, betId, memberId, side];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1189,6 +1311,12 @@ class $BetParticipantsTable extends BetParticipants
     } else if (isInserting) {
       context.missing(_memberIdMeta);
     }
+    if (data.containsKey('side')) {
+      context.handle(
+        _sideMeta,
+        side.isAcceptableOrUnknown(data['side']!, _sideMeta),
+      );
+    }
     return context;
   }
 
@@ -1210,6 +1338,10 @@ class $BetParticipantsTable extends BetParticipants
         DriftSqlType.int,
         data['${effectivePrefix}member_id'],
       )!,
+      side: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}side'],
+      ),
     );
   }
 
@@ -1223,10 +1355,17 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
   final int id;
   final int betId;
   final int memberId;
+
+  /// The stored enum name of a [PropositionSide], or null for a Competition
+  /// participant. Kept as a plain column (rather than a [TypeConverter]) since
+  /// converters over a nullable column add ceremony this simple flag doesn't
+  /// need; [propositionSideFromDb] does the parsing where it's read.
+  final String? side;
   const BetParticipant({
     required this.id,
     required this.betId,
     required this.memberId,
+    this.side,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1234,6 +1373,9 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
     map['id'] = Variable<int>(id);
     map['bet_id'] = Variable<int>(betId);
     map['member_id'] = Variable<int>(memberId);
+    if (!nullToAbsent || side != null) {
+      map['side'] = Variable<String>(side);
+    }
     return map;
   }
 
@@ -1242,6 +1384,7 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
       id: Value(id),
       betId: Value(betId),
       memberId: Value(memberId),
+      side: side == null && nullToAbsent ? const Value.absent() : Value(side),
     );
   }
 
@@ -1254,6 +1397,7 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
       id: serializer.fromJson<int>(json['id']),
       betId: serializer.fromJson<int>(json['betId']),
       memberId: serializer.fromJson<int>(json['memberId']),
+      side: serializer.fromJson<String?>(json['side']),
     );
   }
   @override
@@ -1263,20 +1407,27 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
       'id': serializer.toJson<int>(id),
       'betId': serializer.toJson<int>(betId),
       'memberId': serializer.toJson<int>(memberId),
+      'side': serializer.toJson<String?>(side),
     };
   }
 
-  BetParticipant copyWith({int? id, int? betId, int? memberId}) =>
-      BetParticipant(
-        id: id ?? this.id,
-        betId: betId ?? this.betId,
-        memberId: memberId ?? this.memberId,
-      );
+  BetParticipant copyWith({
+    int? id,
+    int? betId,
+    int? memberId,
+    Value<String?> side = const Value.absent(),
+  }) => BetParticipant(
+    id: id ?? this.id,
+    betId: betId ?? this.betId,
+    memberId: memberId ?? this.memberId,
+    side: side.present ? side.value : this.side,
+  );
   BetParticipant copyWithCompanion(BetParticipantsCompanion data) {
     return BetParticipant(
       id: data.id.present ? data.id.value : this.id,
       betId: data.betId.present ? data.betId.value : this.betId,
       memberId: data.memberId.present ? data.memberId.value : this.memberId,
+      side: data.side.present ? data.side.value : this.side,
     );
   }
 
@@ -1285,46 +1436,53 @@ class BetParticipant extends DataClass implements Insertable<BetParticipant> {
     return (StringBuffer('BetParticipant(')
           ..write('id: $id, ')
           ..write('betId: $betId, ')
-          ..write('memberId: $memberId')
+          ..write('memberId: $memberId, ')
+          ..write('side: $side')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, betId, memberId);
+  int get hashCode => Object.hash(id, betId, memberId, side);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is BetParticipant &&
           other.id == this.id &&
           other.betId == this.betId &&
-          other.memberId == this.memberId);
+          other.memberId == this.memberId &&
+          other.side == this.side);
 }
 
 class BetParticipantsCompanion extends UpdateCompanion<BetParticipant> {
   final Value<int> id;
   final Value<int> betId;
   final Value<int> memberId;
+  final Value<String?> side;
   const BetParticipantsCompanion({
     this.id = const Value.absent(),
     this.betId = const Value.absent(),
     this.memberId = const Value.absent(),
+    this.side = const Value.absent(),
   });
   BetParticipantsCompanion.insert({
     this.id = const Value.absent(),
     required int betId,
     required int memberId,
+    this.side = const Value.absent(),
   }) : betId = Value(betId),
        memberId = Value(memberId);
   static Insertable<BetParticipant> custom({
     Expression<int>? id,
     Expression<int>? betId,
     Expression<int>? memberId,
+    Expression<String>? side,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (betId != null) 'bet_id': betId,
       if (memberId != null) 'member_id': memberId,
+      if (side != null) 'side': side,
     });
   }
 
@@ -1332,11 +1490,13 @@ class BetParticipantsCompanion extends UpdateCompanion<BetParticipant> {
     Value<int>? id,
     Value<int>? betId,
     Value<int>? memberId,
+    Value<String?>? side,
   }) {
     return BetParticipantsCompanion(
       id: id ?? this.id,
       betId: betId ?? this.betId,
       memberId: memberId ?? this.memberId,
+      side: side ?? this.side,
     );
   }
 
@@ -1352,6 +1512,9 @@ class BetParticipantsCompanion extends UpdateCompanion<BetParticipant> {
     if (memberId.present) {
       map['member_id'] = Variable<int>(memberId.value);
     }
+    if (side.present) {
+      map['side'] = Variable<String>(side.value);
+    }
     return map;
   }
 
@@ -1360,7 +1523,8 @@ class BetParticipantsCompanion extends UpdateCompanion<BetParticipant> {
     return (StringBuffer('BetParticipantsCompanion(')
           ..write('id: $id, ')
           ..write('betId: $betId, ')
-          ..write('memberId: $memberId')
+          ..write('memberId: $memberId, ')
+          ..write('side: $side')
           ..write(')'))
         .toString();
   }
@@ -1400,9 +1564,9 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
   late final GeneratedColumn<int> fromMemberId = GeneratedColumn<int>(
     'from_member_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _toMemberIdMeta = const VerificationMeta(
     'toMemberId',
@@ -1411,9 +1575,31 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
   late final GeneratedColumn<int> toMemberId = GeneratedColumn<int>(
     'to_member_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fromSideLabelMeta = const VerificationMeta(
+    'fromSideLabel',
+  );
+  @override
+  late final GeneratedColumn<String> fromSideLabel = GeneratedColumn<String>(
+    'from_side_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toSideLabelMeta = const VerificationMeta(
+    'toSideLabel',
+  );
+  @override
+  late final GeneratedColumn<String> toSideLabel = GeneratedColumn<String>(
+    'to_side_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   @override
   late final GeneratedColumnWithTypeConverter<WagerCurrency, String> currency =
@@ -1464,6 +1650,8 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     betId,
     fromMemberId,
     toMemberId,
+    fromSideLabel,
+    toSideLabel,
     currency,
     stakeText,
     stakeAmountCents,
@@ -1500,8 +1688,6 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
           _fromMemberIdMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_fromMemberIdMeta);
     }
     if (data.containsKey('to_member_id')) {
       context.handle(
@@ -1511,8 +1697,24 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
           _toMemberIdMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_toMemberIdMeta);
+    }
+    if (data.containsKey('from_side_label')) {
+      context.handle(
+        _fromSideLabelMeta,
+        fromSideLabel.isAcceptableOrUnknown(
+          data['from_side_label']!,
+          _fromSideLabelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('to_side_label')) {
+      context.handle(
+        _toSideLabelMeta,
+        toSideLabel.isAcceptableOrUnknown(
+          data['to_side_label']!,
+          _toSideLabelMeta,
+        ),
+      );
     }
     if (data.containsKey('stake_text')) {
       context.handle(
@@ -1555,11 +1757,19 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
       fromMemberId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}from_member_id'],
-      )!,
+      ),
       toMemberId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}to_member_id'],
-      )!,
+      ),
+      fromSideLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_side_label'],
+      ),
+      toSideLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_side_label'],
+      ),
       currency: $DebtsTable.$convertercurrency.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -1593,8 +1803,10 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
 class Debt extends DataClass implements Insertable<Debt> {
   final int id;
   final int betId;
-  final int fromMemberId;
-  final int toMemberId;
+  final int? fromMemberId;
+  final int? toMemberId;
+  final String? fromSideLabel;
+  final String? toSideLabel;
   final WagerCurrency currency;
   final String? stakeText;
   final int? stakeAmountCents;
@@ -1602,8 +1814,10 @@ class Debt extends DataClass implements Insertable<Debt> {
   const Debt({
     required this.id,
     required this.betId,
-    required this.fromMemberId,
-    required this.toMemberId,
+    this.fromMemberId,
+    this.toMemberId,
+    this.fromSideLabel,
+    this.toSideLabel,
     required this.currency,
     this.stakeText,
     this.stakeAmountCents,
@@ -1614,8 +1828,18 @@ class Debt extends DataClass implements Insertable<Debt> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['bet_id'] = Variable<int>(betId);
-    map['from_member_id'] = Variable<int>(fromMemberId);
-    map['to_member_id'] = Variable<int>(toMemberId);
+    if (!nullToAbsent || fromMemberId != null) {
+      map['from_member_id'] = Variable<int>(fromMemberId);
+    }
+    if (!nullToAbsent || toMemberId != null) {
+      map['to_member_id'] = Variable<int>(toMemberId);
+    }
+    if (!nullToAbsent || fromSideLabel != null) {
+      map['from_side_label'] = Variable<String>(fromSideLabel);
+    }
+    if (!nullToAbsent || toSideLabel != null) {
+      map['to_side_label'] = Variable<String>(toSideLabel);
+    }
     {
       map['currency'] = Variable<String>(
         $DebtsTable.$convertercurrency.toSql(currency),
@@ -1635,8 +1859,18 @@ class Debt extends DataClass implements Insertable<Debt> {
     return DebtsCompanion(
       id: Value(id),
       betId: Value(betId),
-      fromMemberId: Value(fromMemberId),
-      toMemberId: Value(toMemberId),
+      fromMemberId: fromMemberId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromMemberId),
+      toMemberId: toMemberId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toMemberId),
+      fromSideLabel: fromSideLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromSideLabel),
+      toSideLabel: toSideLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toSideLabel),
       currency: Value(currency),
       stakeText: stakeText == null && nullToAbsent
           ? const Value.absent()
@@ -1656,8 +1890,10 @@ class Debt extends DataClass implements Insertable<Debt> {
     return Debt(
       id: serializer.fromJson<int>(json['id']),
       betId: serializer.fromJson<int>(json['betId']),
-      fromMemberId: serializer.fromJson<int>(json['fromMemberId']),
-      toMemberId: serializer.fromJson<int>(json['toMemberId']),
+      fromMemberId: serializer.fromJson<int?>(json['fromMemberId']),
+      toMemberId: serializer.fromJson<int?>(json['toMemberId']),
+      fromSideLabel: serializer.fromJson<String?>(json['fromSideLabel']),
+      toSideLabel: serializer.fromJson<String?>(json['toSideLabel']),
       currency: serializer.fromJson<WagerCurrency>(json['currency']),
       stakeText: serializer.fromJson<String?>(json['stakeText']),
       stakeAmountCents: serializer.fromJson<int?>(json['stakeAmountCents']),
@@ -1670,8 +1906,10 @@ class Debt extends DataClass implements Insertable<Debt> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'betId': serializer.toJson<int>(betId),
-      'fromMemberId': serializer.toJson<int>(fromMemberId),
-      'toMemberId': serializer.toJson<int>(toMemberId),
+      'fromMemberId': serializer.toJson<int?>(fromMemberId),
+      'toMemberId': serializer.toJson<int?>(toMemberId),
+      'fromSideLabel': serializer.toJson<String?>(fromSideLabel),
+      'toSideLabel': serializer.toJson<String?>(toSideLabel),
       'currency': serializer.toJson<WagerCurrency>(currency),
       'stakeText': serializer.toJson<String?>(stakeText),
       'stakeAmountCents': serializer.toJson<int?>(stakeAmountCents),
@@ -1682,8 +1920,10 @@ class Debt extends DataClass implements Insertable<Debt> {
   Debt copyWith({
     int? id,
     int? betId,
-    int? fromMemberId,
-    int? toMemberId,
+    Value<int?> fromMemberId = const Value.absent(),
+    Value<int?> toMemberId = const Value.absent(),
+    Value<String?> fromSideLabel = const Value.absent(),
+    Value<String?> toSideLabel = const Value.absent(),
     WagerCurrency? currency,
     Value<String?> stakeText = const Value.absent(),
     Value<int?> stakeAmountCents = const Value.absent(),
@@ -1691,8 +1931,12 @@ class Debt extends DataClass implements Insertable<Debt> {
   }) => Debt(
     id: id ?? this.id,
     betId: betId ?? this.betId,
-    fromMemberId: fromMemberId ?? this.fromMemberId,
-    toMemberId: toMemberId ?? this.toMemberId,
+    fromMemberId: fromMemberId.present ? fromMemberId.value : this.fromMemberId,
+    toMemberId: toMemberId.present ? toMemberId.value : this.toMemberId,
+    fromSideLabel: fromSideLabel.present
+        ? fromSideLabel.value
+        : this.fromSideLabel,
+    toSideLabel: toSideLabel.present ? toSideLabel.value : this.toSideLabel,
     currency: currency ?? this.currency,
     stakeText: stakeText.present ? stakeText.value : this.stakeText,
     stakeAmountCents: stakeAmountCents.present
@@ -1710,6 +1954,12 @@ class Debt extends DataClass implements Insertable<Debt> {
       toMemberId: data.toMemberId.present
           ? data.toMemberId.value
           : this.toMemberId,
+      fromSideLabel: data.fromSideLabel.present
+          ? data.fromSideLabel.value
+          : this.fromSideLabel,
+      toSideLabel: data.toSideLabel.present
+          ? data.toSideLabel.value
+          : this.toSideLabel,
       currency: data.currency.present ? data.currency.value : this.currency,
       stakeText: data.stakeText.present ? data.stakeText.value : this.stakeText,
       stakeAmountCents: data.stakeAmountCents.present
@@ -1726,6 +1976,8 @@ class Debt extends DataClass implements Insertable<Debt> {
           ..write('betId: $betId, ')
           ..write('fromMemberId: $fromMemberId, ')
           ..write('toMemberId: $toMemberId, ')
+          ..write('fromSideLabel: $fromSideLabel, ')
+          ..write('toSideLabel: $toSideLabel, ')
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
@@ -1740,6 +1992,8 @@ class Debt extends DataClass implements Insertable<Debt> {
     betId,
     fromMemberId,
     toMemberId,
+    fromSideLabel,
+    toSideLabel,
     currency,
     stakeText,
     stakeAmountCents,
@@ -1753,6 +2007,8 @@ class Debt extends DataClass implements Insertable<Debt> {
           other.betId == this.betId &&
           other.fromMemberId == this.fromMemberId &&
           other.toMemberId == this.toMemberId &&
+          other.fromSideLabel == this.fromSideLabel &&
+          other.toSideLabel == this.toSideLabel &&
           other.currency == this.currency &&
           other.stakeText == this.stakeText &&
           other.stakeAmountCents == this.stakeAmountCents &&
@@ -1762,8 +2018,10 @@ class Debt extends DataClass implements Insertable<Debt> {
 class DebtsCompanion extends UpdateCompanion<Debt> {
   final Value<int> id;
   final Value<int> betId;
-  final Value<int> fromMemberId;
-  final Value<int> toMemberId;
+  final Value<int?> fromMemberId;
+  final Value<int?> toMemberId;
+  final Value<String?> fromSideLabel;
+  final Value<String?> toSideLabel;
   final Value<WagerCurrency> currency;
   final Value<String?> stakeText;
   final Value<int?> stakeAmountCents;
@@ -1773,6 +2031,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     this.betId = const Value.absent(),
     this.fromMemberId = const Value.absent(),
     this.toMemberId = const Value.absent(),
+    this.fromSideLabel = const Value.absent(),
+    this.toSideLabel = const Value.absent(),
     this.currency = const Value.absent(),
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
@@ -1781,21 +2041,23 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
   DebtsCompanion.insert({
     this.id = const Value.absent(),
     required int betId,
-    required int fromMemberId,
-    required int toMemberId,
+    this.fromMemberId = const Value.absent(),
+    this.toMemberId = const Value.absent(),
+    this.fromSideLabel = const Value.absent(),
+    this.toSideLabel = const Value.absent(),
     required WagerCurrency currency,
     this.stakeText = const Value.absent(),
     this.stakeAmountCents = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : betId = Value(betId),
-       fromMemberId = Value(fromMemberId),
-       toMemberId = Value(toMemberId),
        currency = Value(currency);
   static Insertable<Debt> custom({
     Expression<int>? id,
     Expression<int>? betId,
     Expression<int>? fromMemberId,
     Expression<int>? toMemberId,
+    Expression<String>? fromSideLabel,
+    Expression<String>? toSideLabel,
     Expression<String>? currency,
     Expression<String>? stakeText,
     Expression<int>? stakeAmountCents,
@@ -1806,6 +2068,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       if (betId != null) 'bet_id': betId,
       if (fromMemberId != null) 'from_member_id': fromMemberId,
       if (toMemberId != null) 'to_member_id': toMemberId,
+      if (fromSideLabel != null) 'from_side_label': fromSideLabel,
+      if (toSideLabel != null) 'to_side_label': toSideLabel,
       if (currency != null) 'currency': currency,
       if (stakeText != null) 'stake_text': stakeText,
       if (stakeAmountCents != null) 'stake_amount_cents': stakeAmountCents,
@@ -1816,8 +2080,10 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
   DebtsCompanion copyWith({
     Value<int>? id,
     Value<int>? betId,
-    Value<int>? fromMemberId,
-    Value<int>? toMemberId,
+    Value<int?>? fromMemberId,
+    Value<int?>? toMemberId,
+    Value<String?>? fromSideLabel,
+    Value<String?>? toSideLabel,
     Value<WagerCurrency>? currency,
     Value<String?>? stakeText,
     Value<int?>? stakeAmountCents,
@@ -1828,6 +2094,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       betId: betId ?? this.betId,
       fromMemberId: fromMemberId ?? this.fromMemberId,
       toMemberId: toMemberId ?? this.toMemberId,
+      fromSideLabel: fromSideLabel ?? this.fromSideLabel,
+      toSideLabel: toSideLabel ?? this.toSideLabel,
       currency: currency ?? this.currency,
       stakeText: stakeText ?? this.stakeText,
       stakeAmountCents: stakeAmountCents ?? this.stakeAmountCents,
@@ -1849,6 +2117,12 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     }
     if (toMemberId.present) {
       map['to_member_id'] = Variable<int>(toMemberId.value);
+    }
+    if (fromSideLabel.present) {
+      map['from_side_label'] = Variable<String>(fromSideLabel.value);
+    }
+    if (toSideLabel.present) {
+      map['to_side_label'] = Variable<String>(toSideLabel.value);
     }
     if (currency.present) {
       map['currency'] = Variable<String>(
@@ -1874,6 +2148,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
           ..write('betId: $betId, ')
           ..write('fromMemberId: $fromMemberId, ')
           ..write('toMemberId: $toMemberId, ')
+          ..write('fromSideLabel: $fromSideLabel, ')
+          ..write('toSideLabel: $toSideLabel, ')
           ..write('currency: $currency, ')
           ..write('stakeText: $stakeText, ')
           ..write('stakeAmountCents: $stakeAmountCents, ')
@@ -2256,6 +2532,8 @@ typedef $$BetsTableCreateCompanionBuilder =
       required WagerCurrency currency,
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
+      Value<String?> sideALabel,
+      Value<String?> sideBLabel,
       Value<BetStatus> status,
       Value<DateTime> createdAt,
     });
@@ -2267,6 +2545,8 @@ typedef $$BetsTableUpdateCompanionBuilder =
       Value<WagerCurrency> currency,
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
+      Value<String?> sideALabel,
+      Value<String?> sideBLabel,
       Value<BetStatus> status,
       Value<DateTime> createdAt,
     });
@@ -2308,6 +2588,16 @@ class $$BetsTableFilterComposer extends Composer<_$AppDatabase, $BetsTable> {
 
   ColumnFilters<int> get stakeAmountCents => $composableBuilder(
     column: $table.stakeAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sideALabel => $composableBuilder(
+    column: $table.sideALabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sideBLabel => $composableBuilder(
+    column: $table.sideBLabel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2361,6 +2651,16 @@ class $$BetsTableOrderingComposer extends Composer<_$AppDatabase, $BetsTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sideALabel => $composableBuilder(
+    column: $table.sideALabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sideBLabel => $composableBuilder(
+    column: $table.sideBLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
@@ -2398,6 +2698,16 @@ class $$BetsTableAnnotationComposer
 
   GeneratedColumn<int> get stakeAmountCents => $composableBuilder(
     column: $table.stakeAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sideALabel => $composableBuilder(
+    column: $table.sideALabel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sideBLabel => $composableBuilder(
+    column: $table.sideBLabel,
     builder: (column) => column,
   );
 
@@ -2442,6 +2752,8 @@ class $$BetsTableTableManager
                 Value<WagerCurrency> currency = const Value.absent(),
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
+                Value<String?> sideALabel = const Value.absent(),
+                Value<String?> sideBLabel = const Value.absent(),
                 Value<BetStatus> status = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BetsCompanion(
@@ -2451,6 +2763,8 @@ class $$BetsTableTableManager
                 currency: currency,
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
+                sideALabel: sideALabel,
+                sideBLabel: sideBLabel,
                 status: status,
                 createdAt: createdAt,
               ),
@@ -2462,6 +2776,8 @@ class $$BetsTableTableManager
                 required WagerCurrency currency,
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
+                Value<String?> sideALabel = const Value.absent(),
+                Value<String?> sideBLabel = const Value.absent(),
                 Value<BetStatus> status = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BetsCompanion.insert(
@@ -2471,6 +2787,8 @@ class $$BetsTableTableManager
                 currency: currency,
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
+                sideALabel: sideALabel,
+                sideBLabel: sideBLabel,
                 status: status,
                 createdAt: createdAt,
               ),
@@ -2501,12 +2819,14 @@ typedef $$BetParticipantsTableCreateCompanionBuilder =
       Value<int> id,
       required int betId,
       required int memberId,
+      Value<String?> side,
     });
 typedef $$BetParticipantsTableUpdateCompanionBuilder =
     BetParticipantsCompanion Function({
       Value<int> id,
       Value<int> betId,
       Value<int> memberId,
+      Value<String?> side,
     });
 
 class $$BetParticipantsTableFilterComposer
@@ -2530,6 +2850,11 @@ class $$BetParticipantsTableFilterComposer
 
   ColumnFilters<int> get memberId => $composableBuilder(
     column: $table.memberId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get side => $composableBuilder(
+    column: $table.side,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2557,6 +2882,11 @@ class $$BetParticipantsTableOrderingComposer
     column: $table.memberId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get side => $composableBuilder(
+    column: $table.side,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BetParticipantsTableAnnotationComposer
@@ -2576,6 +2906,9 @@ class $$BetParticipantsTableAnnotationComposer
 
   GeneratedColumn<int> get memberId =>
       $composableBuilder(column: $table.memberId, builder: (column) => column);
+
+  GeneratedColumn<String> get side =>
+      $composableBuilder(column: $table.side, builder: (column) => column);
 }
 
 class $$BetParticipantsTableTableManager
@@ -2618,20 +2951,24 @@ class $$BetParticipantsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<int> betId = const Value.absent(),
                 Value<int> memberId = const Value.absent(),
+                Value<String?> side = const Value.absent(),
               }) => BetParticipantsCompanion(
                 id: id,
                 betId: betId,
                 memberId: memberId,
+                side: side,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required int betId,
                 required int memberId,
+                Value<String?> side = const Value.absent(),
               }) => BetParticipantsCompanion.insert(
                 id: id,
                 betId: betId,
                 memberId: memberId,
+                side: side,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -2662,8 +2999,10 @@ typedef $$DebtsTableCreateCompanionBuilder =
     DebtsCompanion Function({
       Value<int> id,
       required int betId,
-      required int fromMemberId,
-      required int toMemberId,
+      Value<int?> fromMemberId,
+      Value<int?> toMemberId,
+      Value<String?> fromSideLabel,
+      Value<String?> toSideLabel,
       required WagerCurrency currency,
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
@@ -2673,8 +3012,10 @@ typedef $$DebtsTableUpdateCompanionBuilder =
     DebtsCompanion Function({
       Value<int> id,
       Value<int> betId,
-      Value<int> fromMemberId,
-      Value<int> toMemberId,
+      Value<int?> fromMemberId,
+      Value<int?> toMemberId,
+      Value<String?> fromSideLabel,
+      Value<String?> toSideLabel,
       Value<WagerCurrency> currency,
       Value<String?> stakeText,
       Value<int?> stakeAmountCents,
@@ -2706,6 +3047,16 @@ class $$DebtsTableFilterComposer extends Composer<_$AppDatabase, $DebtsTable> {
 
   ColumnFilters<int> get toMemberId => $composableBuilder(
     column: $table.toMemberId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromSideLabel => $composableBuilder(
+    column: $table.fromSideLabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toSideLabel => $composableBuilder(
+    column: $table.toSideLabel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2760,6 +3111,16 @@ class $$DebtsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get fromSideLabel => $composableBuilder(
+    column: $table.fromSideLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toSideLabel => $composableBuilder(
+    column: $table.toSideLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get currency => $composableBuilder(
     column: $table.currency,
     builder: (column) => ColumnOrderings(column),
@@ -2803,6 +3164,16 @@ class $$DebtsTableAnnotationComposer
 
   GeneratedColumn<int> get toMemberId => $composableBuilder(
     column: $table.toMemberId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromSideLabel => $composableBuilder(
+    column: $table.fromSideLabel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toSideLabel => $composableBuilder(
+    column: $table.toSideLabel,
     builder: (column) => column,
   );
 
@@ -2851,8 +3222,10 @@ class $$DebtsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<int> betId = const Value.absent(),
-                Value<int> fromMemberId = const Value.absent(),
-                Value<int> toMemberId = const Value.absent(),
+                Value<int?> fromMemberId = const Value.absent(),
+                Value<int?> toMemberId = const Value.absent(),
+                Value<String?> fromSideLabel = const Value.absent(),
+                Value<String?> toSideLabel = const Value.absent(),
                 Value<WagerCurrency> currency = const Value.absent(),
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
@@ -2862,6 +3235,8 @@ class $$DebtsTableTableManager
                 betId: betId,
                 fromMemberId: fromMemberId,
                 toMemberId: toMemberId,
+                fromSideLabel: fromSideLabel,
+                toSideLabel: toSideLabel,
                 currency: currency,
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
@@ -2871,8 +3246,10 @@ class $$DebtsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required int betId,
-                required int fromMemberId,
-                required int toMemberId,
+                Value<int?> fromMemberId = const Value.absent(),
+                Value<int?> toMemberId = const Value.absent(),
+                Value<String?> fromSideLabel = const Value.absent(),
+                Value<String?> toSideLabel = const Value.absent(),
                 required WagerCurrency currency,
                 Value<String?> stakeText = const Value.absent(),
                 Value<int?> stakeAmountCents = const Value.absent(),
@@ -2882,6 +3259,8 @@ class $$DebtsTableTableManager
                 betId: betId,
                 fromMemberId: fromMemberId,
                 toMemberId: toMemberId,
+                fromSideLabel: fromSideLabel,
+                toSideLabel: toSideLabel,
                 currency: currency,
                 stakeText: stakeText,
                 stakeAmountCents: stakeAmountCents,
