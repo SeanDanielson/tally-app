@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/bets/bets_screen.dart';
+import '../features/bets/create_competition_screen.dart';
 import '../features/ledger/ledger_screen.dart';
 import '../features/roster/roster_screen.dart';
 import '../features/shell/app_shell.dart';
@@ -11,6 +12,7 @@ import '../features/standings/standings_screen.dart';
 /// can reference them without stringly-typed drift.
 abstract final class Routes {
   static const bets = '/bets';
+  static const newCompetition = '/bets/new-competition';
   static const ledger = '/ledger';
   static const standings = '/standings';
   static const roster = '/roster';
@@ -31,6 +33,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: Routes.bets,
                 builder: (context, state) => const BetsScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'new-competition',
+                    builder: (context, state) =>
+                        const CreateCompetitionScreen(),
+                  ),
+                ],
               ),
             ],
           ),

@@ -2,6 +2,48 @@ import 'package:drift/drift.dart';
 
 part 'database.g.dart';
 
+/// The two shapes a bet can take. A [competition] is several players with one
+/// eventual winner (e.g. board game night); a [proposition] is people taking
+/// sides on an outcome (e.g. "will it rain?"). Slice 3 builds competitions;
+/// propositions arrive in a later slice but share this table.
+enum BetType { competition, proposition }
+
+/// What a bet is wagered in. [money] stakes carry a numeric amount; [chore] and
+/// [favor] stakes are free text ("does the dishes for 3 days").
+enum WagerCurrency { chore, favor, money }
+
+/// A bet is [open] until it is resolved. Resolution (and the [resolved] state
+/// having consequences) lands in a later slice; every bet starts open.
+enum BetStatus { open, resolved }
+
+/// Stores a [BetType] as its enum name, so the stored value is readable and
+/// stable under enum reordering (unlike an index-based encoding).
+class BetTypeConverter extends TypeConverter<BetType, String> {
+  const BetTypeConverter();
+  @override
+  BetType fromSql(String fromDb) => BetType.values.byName(fromDb);
+  @override
+  String toSql(BetType value) => value.name;
+}
+
+/// Stores a [WagerCurrency] as its enum name.
+class WagerCurrencyConverter extends TypeConverter<WagerCurrency, String> {
+  const WagerCurrencyConverter();
+  @override
+  WagerCurrency fromSql(String fromDb) => WagerCurrency.values.byName(fromDb);
+  @override
+  String toSql(WagerCurrency value) => value.name;
+}
+
+/// Stores a [BetStatus] as its enum name.
+class BetStatusConverter extends TypeConverter<BetStatus, String> {
+  const BetStatusConverter();
+  @override
+  BetStatus fromSql(String fromDb) => BetStatus.values.byName(fromDb);
+  @override
+  String toSql(BetStatus value) => value.name;
+}
+
 /// A minimal key/value store.
 ///
 /// In the walking skeleton this exists only to prove the full persistence
@@ -30,17 +72,63 @@ class Members extends Table {
       dateTime().withDefault(currentDateAndTime)();
 }
 
+/// A bet: something wagered between household members.
+///
+/// A bet has a [title], a [type] (competition or proposition), a wager
+/// [currency], a stake, and a [status]. The stake is split across two nullable
+/// columns because it takes two shapes: a [money] stake is a whole-cent amount
+/// in [stakeAmountCents]; a [chore]/[favor] stake is the free text in
+/// [stakeText]. Exactly one is populated, per the [currency]. Participants live
+/// in [BetParticipants]. A bet is live the moment it is created — there is no
+/// accept/join step — and starts [BetStatus.open].
+class Bets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text().withLength(min: 1)();
+  TextColumn get type => text().map(const BetTypeConverter())();
+  TextColumn get currency => text().map(const WagerCurrencyConverter())();
+
+  /// Free-text stake for a chore/favor bet; null for a money bet.
+  TextColumn get stakeText => text().nullable()();
+
+  /// Whole-cent stake amount for a money bet; null for a chore/favor bet.
+  /// Cents (not a floating dollar amount) so ledger totals stay exact.
+  IntColumn get stakeAmountCents => integer().nullable()();
+
+  TextColumn get status =>
+      text().map(const BetStatusConverter()).withDefault(const Constant('open'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Join row linking a [Bets] row to a participating [Members] row. A bet has
+/// one of these per participant. For competitions this is simply the field of
+/// players; proposition sides are layered on in a later slice.
+class BetParticipants extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get betId => integer()();
+  IntColumn get memberId => integer()();
+}
+
+/// A bet together with its participating members — the shape the Bets tab reads
+/// to list open bets. Kept as a plain read model so the UI never has to stitch
+/// the join together itself.
+class BetWithParticipants {
+  BetWithParticipants({required this.bet, required this.participants});
+
+  final Bet bet;
+  final List<Member> participants;
+}
+
 /// The on-device Drift database.
 ///
 /// The [QueryExecutor] is injected so the app can hand in a real on-device
 /// connection while tests hand in an ephemeral in-memory one. This is the
 /// single seam every future data-layer test drives against.
-@DriftDatabase(tables: [AppMeta, Members])
+@DriftDatabase(tables: [AppMeta, Members, Bets, BetParticipants])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -48,6 +136,10 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(members);
+      }
+      if (from < 3) {
+        await m.createTable(bets);
+        await m.createTable(betParticipants);
       }
     },
   );
@@ -108,5 +200,128 @@ class AppDatabase extends _$AppDatabase {
   /// Removes the member with [id]. Returns the number of rows deleted.
   Future<int> removeMember(int id) {
     return (delete(members)..where((m) => m.id.equals(id))).go();
+  }
+
+  // --- Bets -----------------------------------------------------------------
+
+  /// Creates a live Competition bet and returns its generated id.
+  ///
+  /// A competition is several players with one eventual winner. It is written
+  /// with its participants in a single transaction so a bet never exists
+  /// half-created. The stake is supplied as exactly one of [stakeText] (for a
+  /// chore/favor) or [stakeAmountCents] (for money), matching [currency]; the
+  /// mismatched shapes are rejected so bad data can't reach the ledger later.
+  /// A competition needs at least two participants (a winner and a loser).
+  Future<int> createCompetition({
+    required String title,
+    required WagerCurrency currency,
+    String? stakeText,
+    int? stakeAmountCents,
+    required List<int> participantMemberIds,
+  }) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw ArgumentError.value(title, 'title', 'A bet needs a title');
+    }
+    if (participantMemberIds.length < 2) {
+      throw ArgumentError.value(
+        participantMemberIds,
+        'participantMemberIds',
+        'A competition needs at least two participants',
+      );
+    }
+    final trimmedStakeText = stakeText?.trim();
+    if (currency == WagerCurrency.money) {
+      if (stakeAmountCents == null || stakeAmountCents <= 0) {
+        throw ArgumentError.value(
+          stakeAmountCents,
+          'stakeAmountCents',
+          'A money bet needs a positive amount',
+        );
+      }
+    } else {
+      if (trimmedStakeText == null || trimmedStakeText.isEmpty) {
+        throw ArgumentError.value(
+          stakeText,
+          'stakeText',
+          'A ${currency.name} bet needs a stake description',
+        );
+      }
+    }
+
+    // Normalise so exactly the column matching the currency is populated.
+    final isMoney = currency == WagerCurrency.money;
+    return transaction(() async {
+      final betId = await into(bets).insert(
+        BetsCompanion.insert(
+          title: trimmedTitle,
+          type: BetType.competition,
+          currency: currency,
+          stakeText: Value(isMoney ? null : trimmedStakeText),
+          stakeAmountCents: Value(isMoney ? stakeAmountCents : null),
+        ),
+      );
+      await batch((b) {
+        b.insertAll(betParticipants, [
+          for (final memberId in participantMemberIds)
+            BetParticipantsCompanion.insert(betId: betId, memberId: memberId),
+        ]);
+      });
+      return betId;
+    });
+  }
+
+  /// A live stream of open (unresolved) bets, newest first, each paired with
+  /// its participating members. Riverpod turns this into a reactive Bets list.
+  Stream<List<BetWithParticipants>> watchOpenBets() {
+    return _openBetsQuery().watch().map(_groupBets);
+  }
+
+  /// One-shot read of the open bets with participants. Mirrors [watchOpenBets]
+  /// for tests and snapshot reads.
+  Future<List<BetWithParticipants>> getOpenBets() {
+    return _openBetsQuery().get().then(_groupBets);
+  }
+
+  /// The join backing the open-bets reads: every open bet left-joined to its
+  /// participants and their member rows, newest bet first.
+  JoinedSelectStatement<HasResultSet, dynamic> _openBetsQuery() {
+    return (select(bets)
+          ..where((b) => b.status.equalsValue(BetStatus.open))
+          // Newest first. Ordered by the autoincrement id rather than
+          // createdAt, whose one-second resolution can't separate bets created
+          // in the same instant; id is a monotonic, tie-free insertion order.
+          ..orderBy([
+            (b) => OrderingTerm(expression: b.id, mode: OrderingMode.desc),
+          ]))
+        .join([
+      leftOuterJoin(
+        betParticipants,
+        betParticipants.betId.equalsExp(bets.id),
+      ),
+      leftOuterJoin(
+        members,
+        members.id.equalsExp(betParticipants.memberId),
+      ),
+    ]);
+  }
+
+  /// Folds the flat join rows into one [BetWithParticipants] per bet. Relies on
+  /// the query's ordering: bet order is preserved by first appearance, and a
+  /// [LinkedHashMap] keeps that insertion order.
+  List<BetWithParticipants> _groupBets(List<TypedResult> rows) {
+    final grouped = <int, BetWithParticipants>{};
+    for (final row in rows) {
+      final bet = row.readTable(bets);
+      final entry = grouped.putIfAbsent(
+        bet.id,
+        () => BetWithParticipants(bet: bet, participants: []),
+      );
+      final member = row.readTableOrNull(members);
+      if (member != null) {
+        entry.participants.add(member);
+      }
+    }
+    return grouped.values.toList();
   }
 }
