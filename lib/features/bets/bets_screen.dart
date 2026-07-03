@@ -10,8 +10,7 @@ import 'bet_formatting.dart';
 import 'bets_providers.dart';
 
 /// The Bets tab: every open (unresolved) bet, newest first, with a button to
-/// post a new one. Resolving a bet is a later slice; here a bet only needs to
-/// be created and shown.
+/// post a new one and, for a Competition, a way to resolve it.
 class BetsScreen extends ConsumerWidget {
   const BetsScreen({super.key});
 
@@ -58,15 +57,15 @@ class _OpenBetsList extends StatelessWidget {
   }
 }
 
-/// A single open bet: its title, the stake (with a currency chip), and the
-/// participants — enough to identify the bet at a glance.
-class _BetCard extends StatelessWidget {
+/// A single open bet: its title, the stake (with a currency chip), the
+/// participants, and — for a Competition — a button to resolve it.
+class _BetCard extends ConsumerWidget {
   const _BetCard({required this.entry});
 
   final BetWithParticipants entry;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final bet = entry.bet;
     return Card(
@@ -93,6 +92,72 @@ class _BetCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _ParticipantAvatars(participants: entry.participants),
+            if (bet.type == BetType.competition) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonal(
+                  onPressed: () => _showResolveSheet(context, ref),
+                  child: const Text('Resolve'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showResolveSheet(BuildContext context, WidgetRef ref) {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => _ResolveCompetitionSheet(entry: entry),
+    );
+  }
+}
+
+/// A bottom sheet that picks the single winner of a Competition and resolves
+/// it. Every other participant becomes a loser who owes the stake to the
+/// winner.
+class _ResolveCompetitionSheet extends ConsumerWidget {
+  const _ResolveCompetitionSheet({required this.entry});
+
+  final BetWithParticipants entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Who won "${entry.bet.title}"?',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            for (final member in entry.participants)
+              ListTile(
+                leading: MemberAvatar(
+                  identifier: member.identifier,
+                  name: member.name,
+                  radius: 16,
+                ),
+                title: Text(member.name),
+                onTap: () async {
+                  final navigator = Navigator.of(context);
+                  await ref
+                      .read(betsRepositoryProvider)
+                      .resolveCompetition(
+                        betId: entry.bet.id,
+                        winnerMemberId: member.id,
+                      );
+                  navigator.pop();
+                },
+              ),
           ],
         ),
       ),
