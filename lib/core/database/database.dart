@@ -70,6 +70,14 @@ class Members extends Table {
   TextColumn get identifier => text()();
   DateTimeColumn get createdAt =>
       dateTime().withDefault(currentDateAndTime)();
+
+  /// All-time competitions won. Incremented when a resolved bet names this
+  /// member the winner; decremented again if that resolution is ever undone.
+  IntColumn get wins => integer().withDefault(const Constant(0))();
+
+  /// All-time competitions lost. Incremented for every other participant when
+  /// a bet resolves.
+  IntColumn get losses => integer().withDefault(const Constant(0))();
 }
 
 /// A bet: something wagered between household members.
@@ -118,17 +126,46 @@ class BetWithParticipants {
   final List<Member> participants;
 }
 
+/// A debt created by resolving a bet: [fromMember] owes [toMember] the stake
+/// carried over from the bet that created it (money as [stakeAmountCents],
+/// chore/favor as [stakeText]). Ledger netting and settling are later slices;
+/// for now every debt is a flat, outstanding line item.
+class Debts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get betId => integer()();
+  IntColumn get fromMemberId => integer()();
+  IntColumn get toMemberId => integer()();
+  TextColumn get currency => text().map(const WagerCurrencyConverter())();
+  TextColumn get stakeText => text().nullable()();
+  IntColumn get stakeAmountCents => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// A debt paired with the members on each side — the shape the Ledger tab
+/// reads.
+class DebtWithMembers {
+  DebtWithMembers({
+    required this.debt,
+    required this.fromMember,
+    required this.toMember,
+  });
+
+  final Debt debt;
+  final Member fromMember;
+  final Member toMember;
+}
+
 /// The on-device Drift database.
 ///
 /// The [QueryExecutor] is injected so the app can hand in a real on-device
 /// connection while tests hand in an ephemeral in-memory one. This is the
 /// single seam every future data-layer test drives against.
-@DriftDatabase(tables: [AppMeta, Members, Bets, BetParticipants])
+@DriftDatabase(tables: [AppMeta, Members, Bets, BetParticipants, Debts])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -140,6 +177,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         await m.createTable(bets);
         await m.createTable(betParticipants);
+      }
+      if (from < 4) {
+        await m.addColumn(members, members.wins);
+        await m.addColumn(members, members.losses);
+        await m.createTable(debts);
       }
     },
   );
@@ -323,5 +365,148 @@ class AppDatabase extends _$AppDatabase {
       }
     }
     return grouped.values.toList();
+  }
+
+  /// Resolves an open Competition by naming [winnerMemberId] the winner.
+  ///
+  /// In one transaction: every other participant is a loser who now owes the
+  /// bet's stake to the winner (one [Debts] row each), the winner's win count
+  /// and each loser's loss count go up by one, and the bet flips to
+  /// [BetStatus.resolved] — dropping it out of [watchOpenBets].
+  Future<void> resolveCompetition({
+    required int betId,
+    required int winnerMemberId,
+  }) {
+    return transaction(() async {
+      final bet = await (select(
+        bets,
+      )..where((b) => b.id.equals(betId))).getSingleOrNull();
+      if (bet == null) {
+        throw ArgumentError.value(betId, 'betId', 'No such bet');
+      }
+      if (bet.type != BetType.competition) {
+        throw ArgumentError.value(
+          betId,
+          'betId',
+          'Only a Competition can be resolved with a single winner',
+        );
+      }
+      if (bet.status != BetStatus.open) {
+        throw StateError('Bet $betId is not open');
+      }
+
+      final participantRows = await (select(
+        betParticipants,
+      )..where((p) => p.betId.equals(betId))).get();
+      final participantIds = participantRows.map((p) => p.memberId).toList();
+      if (!participantIds.contains(winnerMemberId)) {
+        throw ArgumentError.value(
+          winnerMemberId,
+          'winnerMemberId',
+          'The winner must be a participant in this bet',
+        );
+      }
+
+      final loserIds = participantIds.where((id) => id != winnerMemberId);
+
+      await batch((b) {
+        b.insertAll(debts, [
+          for (final loserId in loserIds)
+            DebtsCompanion.insert(
+              betId: betId,
+              fromMemberId: loserId,
+              toMemberId: winnerMemberId,
+              currency: bet.currency,
+              stakeText: Value(bet.stakeText),
+              stakeAmountCents: Value(bet.stakeAmountCents),
+            ),
+        ]);
+      });
+
+      for (final loserId in loserIds) {
+        await _incrementLosses(loserId);
+      }
+      await _incrementWins(winnerMemberId);
+
+      await (update(bets)..where((b) => b.id.equals(betId))).write(
+        const BetsCompanion(status: Value(BetStatus.resolved)),
+      );
+    });
+  }
+
+  Future<void> _incrementWins(int memberId) async {
+    final member = await (select(
+      members,
+    )..where((m) => m.id.equals(memberId))).getSingle();
+    await (update(members)..where((m) => m.id.equals(memberId))).write(
+      MembersCompanion(wins: Value(member.wins + 1)),
+    );
+  }
+
+  Future<void> _incrementLosses(int memberId) async {
+    final member = await (select(
+      members,
+    )..where((m) => m.id.equals(memberId))).getSingle();
+    await (update(members)..where((m) => m.id.equals(memberId))).write(
+      MembersCompanion(losses: Value(member.losses + 1)),
+    );
+  }
+
+  // --- Ledger -----------------------------------------------------------
+
+  /// A live stream of every outstanding debt, newest first, each paired with
+  /// its from/to members. Slice 4 keeps this flat (no netting) — netting
+  /// arrives in a later slice.
+  Stream<List<DebtWithMembers>> watchOutstandingDebts() {
+    return _debtsQuery().watch().map(_mapDebtRows);
+  }
+
+  /// One-shot read of the outstanding debts. Mirrors [watchOutstandingDebts].
+  Future<List<DebtWithMembers>> getOutstandingDebts() {
+    return _debtsQuery().get().then(_mapDebtRows);
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _debtsQuery() {
+    final toMembers = alias(members, 'to_members');
+    return (select(debts)..orderBy([
+          (d) => OrderingTerm(expression: d.id, mode: OrderingMode.desc),
+        ]))
+        .join([
+      innerJoin(members, members.id.equalsExp(debts.fromMemberId)),
+      innerJoin(toMembers, toMembers.id.equalsExp(debts.toMemberId)),
+    ]);
+  }
+
+  List<DebtWithMembers> _mapDebtRows(List<TypedResult> rows) {
+    final toMembers = alias(members, 'to_members');
+    return [
+      for (final row in rows)
+        DebtWithMembers(
+          debt: row.readTable(debts),
+          fromMember: row.readTable(members),
+          toMember: row.readTable(toMembers),
+        ),
+    ];
+  }
+
+  // --- Standings ----------------------------------------------------------
+
+  /// A live stream of every member's all-time win–loss record, ordered by
+  /// wins descending.
+  Stream<List<Member>> watchStandings() {
+    return (select(members)
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.wins, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
+  /// One-shot read of the standings. Mirrors [watchStandings].
+  Future<List<Member>> getStandings() {
+    return (select(members)
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.wins, mode: OrderingMode.desc),
+          ]))
+        .get();
   }
 }

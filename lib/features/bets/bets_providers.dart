@@ -41,4 +41,16 @@ class BetsRepository {
       participantMemberIds: participantMemberIds,
     );
   }
+
+  /// Resolves a Competition bet, naming [winnerMemberId] the winner. See
+  /// [AppDatabase.resolveCompetition] for the debt/standings contract.
+  Future<void> resolveCompetition({
+    required int betId,
+    required int winnerMemberId,
+  }) {
+    return _database.resolveCompetition(
+      betId: betId,
+      winnerMemberId: winnerMemberId,
+    );
+  }
 }
