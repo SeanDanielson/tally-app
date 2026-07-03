@@ -508,16 +508,785 @@ class MembersCompanion extends UpdateCompanion<Member> {
   }
 }
 
+class $BetsTable extends Bets with TableInfo<$BetsTable, Bet> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(minTextLength: 1),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<BetType, String> type =
+      GeneratedColumn<String>(
+        'type',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<BetType>($BetsTable.$convertertype);
+  @override
+  late final GeneratedColumnWithTypeConverter<WagerCurrency, String> currency =
+      GeneratedColumn<String>(
+        'currency',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<WagerCurrency>($BetsTable.$convertercurrency);
+  static const VerificationMeta _stakeTextMeta = const VerificationMeta(
+    'stakeText',
+  );
+  @override
+  late final GeneratedColumn<String> stakeText = GeneratedColumn<String>(
+    'stake_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stakeAmountCentsMeta = const VerificationMeta(
+    'stakeAmountCents',
+  );
+  @override
+  late final GeneratedColumn<int> stakeAmountCents = GeneratedColumn<int>(
+    'stake_amount_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<BetStatus, String> status =
+      GeneratedColumn<String>(
+        'status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('open'),
+      ).withConverter<BetStatus>($BetsTable.$converterstatus);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    type,
+    currency,
+    stakeText,
+    stakeAmountCents,
+    status,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Bet> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('stake_text')) {
+      context.handle(
+        _stakeTextMeta,
+        stakeText.isAcceptableOrUnknown(data['stake_text']!, _stakeTextMeta),
+      );
+    }
+    if (data.containsKey('stake_amount_cents')) {
+      context.handle(
+        _stakeAmountCentsMeta,
+        stakeAmountCents.isAcceptableOrUnknown(
+          data['stake_amount_cents']!,
+          _stakeAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Bet map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Bet(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      type: $BetsTable.$convertertype.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}type'],
+        )!,
+      ),
+      currency: $BetsTable.$convertercurrency.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}currency'],
+        )!,
+      ),
+      stakeText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stake_text'],
+      ),
+      stakeAmountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}stake_amount_cents'],
+      ),
+      status: $BetsTable.$converterstatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}status'],
+        )!,
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BetsTable createAlias(String alias) {
+    return $BetsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<BetType, String> $convertertype =
+      const BetTypeConverter();
+  static TypeConverter<WagerCurrency, String> $convertercurrency =
+      const WagerCurrencyConverter();
+  static TypeConverter<BetStatus, String> $converterstatus =
+      const BetStatusConverter();
+}
+
+class Bet extends DataClass implements Insertable<Bet> {
+  final int id;
+  final String title;
+  final BetType type;
+  final WagerCurrency currency;
+
+  /// Free-text stake for a chore/favor bet; null for a money bet.
+  final String? stakeText;
+
+  /// Whole-cent stake amount for a money bet; null for a chore/favor bet.
+  /// Cents (not a floating dollar amount) so ledger totals stay exact.
+  final int? stakeAmountCents;
+  final BetStatus status;
+  final DateTime createdAt;
+  const Bet({
+    required this.id,
+    required this.title,
+    required this.type,
+    required this.currency,
+    this.stakeText,
+    this.stakeAmountCents,
+    required this.status,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['title'] = Variable<String>(title);
+    {
+      map['type'] = Variable<String>($BetsTable.$convertertype.toSql(type));
+    }
+    {
+      map['currency'] = Variable<String>(
+        $BetsTable.$convertercurrency.toSql(currency),
+      );
+    }
+    if (!nullToAbsent || stakeText != null) {
+      map['stake_text'] = Variable<String>(stakeText);
+    }
+    if (!nullToAbsent || stakeAmountCents != null) {
+      map['stake_amount_cents'] = Variable<int>(stakeAmountCents);
+    }
+    {
+      map['status'] = Variable<String>(
+        $BetsTable.$converterstatus.toSql(status),
+      );
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  BetsCompanion toCompanion(bool nullToAbsent) {
+    return BetsCompanion(
+      id: Value(id),
+      title: Value(title),
+      type: Value(type),
+      currency: Value(currency),
+      stakeText: stakeText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stakeText),
+      stakeAmountCents: stakeAmountCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stakeAmountCents),
+      status: Value(status),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory Bet.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Bet(
+      id: serializer.fromJson<int>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      type: serializer.fromJson<BetType>(json['type']),
+      currency: serializer.fromJson<WagerCurrency>(json['currency']),
+      stakeText: serializer.fromJson<String?>(json['stakeText']),
+      stakeAmountCents: serializer.fromJson<int?>(json['stakeAmountCents']),
+      status: serializer.fromJson<BetStatus>(json['status']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'title': serializer.toJson<String>(title),
+      'type': serializer.toJson<BetType>(type),
+      'currency': serializer.toJson<WagerCurrency>(currency),
+      'stakeText': serializer.toJson<String?>(stakeText),
+      'stakeAmountCents': serializer.toJson<int?>(stakeAmountCents),
+      'status': serializer.toJson<BetStatus>(status),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  Bet copyWith({
+    int? id,
+    String? title,
+    BetType? type,
+    WagerCurrency? currency,
+    Value<String?> stakeText = const Value.absent(),
+    Value<int?> stakeAmountCents = const Value.absent(),
+    BetStatus? status,
+    DateTime? createdAt,
+  }) => Bet(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    type: type ?? this.type,
+    currency: currency ?? this.currency,
+    stakeText: stakeText.present ? stakeText.value : this.stakeText,
+    stakeAmountCents: stakeAmountCents.present
+        ? stakeAmountCents.value
+        : this.stakeAmountCents,
+    status: status ?? this.status,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  Bet copyWithCompanion(BetsCompanion data) {
+    return Bet(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      type: data.type.present ? data.type.value : this.type,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      stakeText: data.stakeText.present ? data.stakeText.value : this.stakeText,
+      stakeAmountCents: data.stakeAmountCents.present
+          ? data.stakeAmountCents.value
+          : this.stakeAmountCents,
+      status: data.status.present ? data.status.value : this.status,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Bet(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('type: $type, ')
+          ..write('currency: $currency, ')
+          ..write('stakeText: $stakeText, ')
+          ..write('stakeAmountCents: $stakeAmountCents, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    type,
+    currency,
+    stakeText,
+    stakeAmountCents,
+    status,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Bet &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.type == this.type &&
+          other.currency == this.currency &&
+          other.stakeText == this.stakeText &&
+          other.stakeAmountCents == this.stakeAmountCents &&
+          other.status == this.status &&
+          other.createdAt == this.createdAt);
+}
+
+class BetsCompanion extends UpdateCompanion<Bet> {
+  final Value<int> id;
+  final Value<String> title;
+  final Value<BetType> type;
+  final Value<WagerCurrency> currency;
+  final Value<String?> stakeText;
+  final Value<int?> stakeAmountCents;
+  final Value<BetStatus> status;
+  final Value<DateTime> createdAt;
+  const BetsCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.type = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.stakeText = const Value.absent(),
+    this.stakeAmountCents = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  BetsCompanion.insert({
+    this.id = const Value.absent(),
+    required String title,
+    required BetType type,
+    required WagerCurrency currency,
+    this.stakeText = const Value.absent(),
+    this.stakeAmountCents = const Value.absent(),
+    this.status = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  }) : title = Value(title),
+       type = Value(type),
+       currency = Value(currency);
+  static Insertable<Bet> custom({
+    Expression<int>? id,
+    Expression<String>? title,
+    Expression<String>? type,
+    Expression<String>? currency,
+    Expression<String>? stakeText,
+    Expression<int>? stakeAmountCents,
+    Expression<String>? status,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (type != null) 'type': type,
+      if (currency != null) 'currency': currency,
+      if (stakeText != null) 'stake_text': stakeText,
+      if (stakeAmountCents != null) 'stake_amount_cents': stakeAmountCents,
+      if (status != null) 'status': status,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  BetsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? title,
+    Value<BetType>? type,
+    Value<WagerCurrency>? currency,
+    Value<String?>? stakeText,
+    Value<int?>? stakeAmountCents,
+    Value<BetStatus>? status,
+    Value<DateTime>? createdAt,
+  }) {
+    return BetsCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      type: type ?? this.type,
+      currency: currency ?? this.currency,
+      stakeText: stakeText ?? this.stakeText,
+      stakeAmountCents: stakeAmountCents ?? this.stakeAmountCents,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(
+        $BetsTable.$convertertype.toSql(type.value),
+      );
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(
+        $BetsTable.$convertercurrency.toSql(currency.value),
+      );
+    }
+    if (stakeText.present) {
+      map['stake_text'] = Variable<String>(stakeText.value);
+    }
+    if (stakeAmountCents.present) {
+      map['stake_amount_cents'] = Variable<int>(stakeAmountCents.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(
+        $BetsTable.$converterstatus.toSql(status.value),
+      );
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BetsCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('type: $type, ')
+          ..write('currency: $currency, ')
+          ..write('stakeText: $stakeText, ')
+          ..write('stakeAmountCents: $stakeAmountCents, ')
+          ..write('status: $status, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BetParticipantsTable extends BetParticipants
+    with TableInfo<$BetParticipantsTable, BetParticipant> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BetParticipantsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _betIdMeta = const VerificationMeta('betId');
+  @override
+  late final GeneratedColumn<int> betId = GeneratedColumn<int>(
+    'bet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _memberIdMeta = const VerificationMeta(
+    'memberId',
+  );
+  @override
+  late final GeneratedColumn<int> memberId = GeneratedColumn<int>(
+    'member_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, betId, memberId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bet_participants';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BetParticipant> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('bet_id')) {
+      context.handle(
+        _betIdMeta,
+        betId.isAcceptableOrUnknown(data['bet_id']!, _betIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_betIdMeta);
+    }
+    if (data.containsKey('member_id')) {
+      context.handle(
+        _memberIdMeta,
+        memberId.isAcceptableOrUnknown(data['member_id']!, _memberIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_memberIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BetParticipant map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BetParticipant(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      betId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bet_id'],
+      )!,
+      memberId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}member_id'],
+      )!,
+    );
+  }
+
+  @override
+  $BetParticipantsTable createAlias(String alias) {
+    return $BetParticipantsTable(attachedDatabase, alias);
+  }
+}
+
+class BetParticipant extends DataClass implements Insertable<BetParticipant> {
+  final int id;
+  final int betId;
+  final int memberId;
+  const BetParticipant({
+    required this.id,
+    required this.betId,
+    required this.memberId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['bet_id'] = Variable<int>(betId);
+    map['member_id'] = Variable<int>(memberId);
+    return map;
+  }
+
+  BetParticipantsCompanion toCompanion(bool nullToAbsent) {
+    return BetParticipantsCompanion(
+      id: Value(id),
+      betId: Value(betId),
+      memberId: Value(memberId),
+    );
+  }
+
+  factory BetParticipant.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BetParticipant(
+      id: serializer.fromJson<int>(json['id']),
+      betId: serializer.fromJson<int>(json['betId']),
+      memberId: serializer.fromJson<int>(json['memberId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'betId': serializer.toJson<int>(betId),
+      'memberId': serializer.toJson<int>(memberId),
+    };
+  }
+
+  BetParticipant copyWith({int? id, int? betId, int? memberId}) =>
+      BetParticipant(
+        id: id ?? this.id,
+        betId: betId ?? this.betId,
+        memberId: memberId ?? this.memberId,
+      );
+  BetParticipant copyWithCompanion(BetParticipantsCompanion data) {
+    return BetParticipant(
+      id: data.id.present ? data.id.value : this.id,
+      betId: data.betId.present ? data.betId.value : this.betId,
+      memberId: data.memberId.present ? data.memberId.value : this.memberId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BetParticipant(')
+          ..write('id: $id, ')
+          ..write('betId: $betId, ')
+          ..write('memberId: $memberId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, betId, memberId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BetParticipant &&
+          other.id == this.id &&
+          other.betId == this.betId &&
+          other.memberId == this.memberId);
+}
+
+class BetParticipantsCompanion extends UpdateCompanion<BetParticipant> {
+  final Value<int> id;
+  final Value<int> betId;
+  final Value<int> memberId;
+  const BetParticipantsCompanion({
+    this.id = const Value.absent(),
+    this.betId = const Value.absent(),
+    this.memberId = const Value.absent(),
+  });
+  BetParticipantsCompanion.insert({
+    this.id = const Value.absent(),
+    required int betId,
+    required int memberId,
+  }) : betId = Value(betId),
+       memberId = Value(memberId);
+  static Insertable<BetParticipant> custom({
+    Expression<int>? id,
+    Expression<int>? betId,
+    Expression<int>? memberId,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (betId != null) 'bet_id': betId,
+      if (memberId != null) 'member_id': memberId,
+    });
+  }
+
+  BetParticipantsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? betId,
+    Value<int>? memberId,
+  }) {
+    return BetParticipantsCompanion(
+      id: id ?? this.id,
+      betId: betId ?? this.betId,
+      memberId: memberId ?? this.memberId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (betId.present) {
+      map['bet_id'] = Variable<int>(betId.value);
+    }
+    if (memberId.present) {
+      map['member_id'] = Variable<int>(memberId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BetParticipantsCompanion(')
+          ..write('id: $id, ')
+          ..write('betId: $betId, ')
+          ..write('memberId: $memberId')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $AppMetaTable appMeta = $AppMetaTable(this);
   late final $MembersTable members = $MembersTable(this);
+  late final $BetsTable bets = $BetsTable(this);
+  late final $BetParticipantsTable betParticipants = $BetParticipantsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [appMeta, members];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    appMeta,
+    members,
+    bets,
+    betParticipants,
+  ];
 }
 
 typedef $$AppMetaTableCreateCompanionBuilder =
@@ -824,6 +1593,416 @@ typedef $$MembersTableProcessedTableManager =
       Member,
       PrefetchHooks Function()
     >;
+typedef $$BetsTableCreateCompanionBuilder =
+    BetsCompanion Function({
+      Value<int> id,
+      required String title,
+      required BetType type,
+      required WagerCurrency currency,
+      Value<String?> stakeText,
+      Value<int?> stakeAmountCents,
+      Value<BetStatus> status,
+      Value<DateTime> createdAt,
+    });
+typedef $$BetsTableUpdateCompanionBuilder =
+    BetsCompanion Function({
+      Value<int> id,
+      Value<String> title,
+      Value<BetType> type,
+      Value<WagerCurrency> currency,
+      Value<String?> stakeText,
+      Value<int?> stakeAmountCents,
+      Value<BetStatus> status,
+      Value<DateTime> createdAt,
+    });
+
+class $$BetsTableFilterComposer extends Composer<_$AppDatabase, $BetsTable> {
+  $$BetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<BetType, BetType, String> get type =>
+      $composableBuilder(
+        column: $table.type,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<WagerCurrency, WagerCurrency, String>
+  get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get stakeText => $composableBuilder(
+    column: $table.stakeText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get stakeAmountCents => $composableBuilder(
+    column: $table.stakeAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<BetStatus, BetStatus, String> get status =>
+      $composableBuilder(
+        column: $table.status,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BetsTableOrderingComposer extends Composer<_$AppDatabase, $BetsTable> {
+  $$BetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get stakeText => $composableBuilder(
+    column: $table.stakeText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get stakeAmountCents => $composableBuilder(
+    column: $table.stakeAmountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BetsTable> {
+  $$BetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<BetType, String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<WagerCurrency, String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get stakeText =>
+      $composableBuilder(column: $table.stakeText, builder: (column) => column);
+
+  GeneratedColumn<int> get stakeAmountCents => $composableBuilder(
+    column: $table.stakeAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<BetStatus, String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$BetsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BetsTable,
+          Bet,
+          $$BetsTableFilterComposer,
+          $$BetsTableOrderingComposer,
+          $$BetsTableAnnotationComposer,
+          $$BetsTableCreateCompanionBuilder,
+          $$BetsTableUpdateCompanionBuilder,
+          (Bet, BaseReferences<_$AppDatabase, $BetsTable, Bet>),
+          Bet,
+          PrefetchHooks Function()
+        > {
+  $$BetsTableTableManager(_$AppDatabase db, $BetsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<BetType> type = const Value.absent(),
+                Value<WagerCurrency> currency = const Value.absent(),
+                Value<String?> stakeText = const Value.absent(),
+                Value<int?> stakeAmountCents = const Value.absent(),
+                Value<BetStatus> status = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => BetsCompanion(
+                id: id,
+                title: title,
+                type: type,
+                currency: currency,
+                stakeText: stakeText,
+                stakeAmountCents: stakeAmountCents,
+                status: status,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String title,
+                required BetType type,
+                required WagerCurrency currency,
+                Value<String?> stakeText = const Value.absent(),
+                Value<int?> stakeAmountCents = const Value.absent(),
+                Value<BetStatus> status = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => BetsCompanion.insert(
+                id: id,
+                title: title,
+                type: type,
+                currency: currency,
+                stakeText: stakeText,
+                stakeAmountCents: stakeAmountCents,
+                status: status,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BetsTable,
+      Bet,
+      $$BetsTableFilterComposer,
+      $$BetsTableOrderingComposer,
+      $$BetsTableAnnotationComposer,
+      $$BetsTableCreateCompanionBuilder,
+      $$BetsTableUpdateCompanionBuilder,
+      (Bet, BaseReferences<_$AppDatabase, $BetsTable, Bet>),
+      Bet,
+      PrefetchHooks Function()
+    >;
+typedef $$BetParticipantsTableCreateCompanionBuilder =
+    BetParticipantsCompanion Function({
+      Value<int> id,
+      required int betId,
+      required int memberId,
+    });
+typedef $$BetParticipantsTableUpdateCompanionBuilder =
+    BetParticipantsCompanion Function({
+      Value<int> id,
+      Value<int> betId,
+      Value<int> memberId,
+    });
+
+class $$BetParticipantsTableFilterComposer
+    extends Composer<_$AppDatabase, $BetParticipantsTable> {
+  $$BetParticipantsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get betId => $composableBuilder(
+    column: $table.betId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get memberId => $composableBuilder(
+    column: $table.memberId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BetParticipantsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BetParticipantsTable> {
+  $$BetParticipantsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get betId => $composableBuilder(
+    column: $table.betId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get memberId => $composableBuilder(
+    column: $table.memberId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BetParticipantsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BetParticipantsTable> {
+  $$BetParticipantsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get betId =>
+      $composableBuilder(column: $table.betId, builder: (column) => column);
+
+  GeneratedColumn<int> get memberId =>
+      $composableBuilder(column: $table.memberId, builder: (column) => column);
+}
+
+class $$BetParticipantsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BetParticipantsTable,
+          BetParticipant,
+          $$BetParticipantsTableFilterComposer,
+          $$BetParticipantsTableOrderingComposer,
+          $$BetParticipantsTableAnnotationComposer,
+          $$BetParticipantsTableCreateCompanionBuilder,
+          $$BetParticipantsTableUpdateCompanionBuilder,
+          (
+            BetParticipant,
+            BaseReferences<
+              _$AppDatabase,
+              $BetParticipantsTable,
+              BetParticipant
+            >,
+          ),
+          BetParticipant,
+          PrefetchHooks Function()
+        > {
+  $$BetParticipantsTableTableManager(
+    _$AppDatabase db,
+    $BetParticipantsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BetParticipantsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BetParticipantsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BetParticipantsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> betId = const Value.absent(),
+                Value<int> memberId = const Value.absent(),
+              }) => BetParticipantsCompanion(
+                id: id,
+                betId: betId,
+                memberId: memberId,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int betId,
+                required int memberId,
+              }) => BetParticipantsCompanion.insert(
+                id: id,
+                betId: betId,
+                memberId: memberId,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BetParticipantsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BetParticipantsTable,
+      BetParticipant,
+      $$BetParticipantsTableFilterComposer,
+      $$BetParticipantsTableOrderingComposer,
+      $$BetParticipantsTableAnnotationComposer,
+      $$BetParticipantsTableCreateCompanionBuilder,
+      $$BetParticipantsTableUpdateCompanionBuilder,
+      (
+        BetParticipant,
+        BaseReferences<_$AppDatabase, $BetParticipantsTable, BetParticipant>,
+      ),
+      BetParticipant,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -832,4 +2011,7 @@ class $AppDatabaseManager {
       $$AppMetaTableTableManager(_db, _db.appMeta);
   $$MembersTableTableManager get members =>
       $$MembersTableTableManager(_db, _db.members);
+  $$BetsTableTableManager get bets => $$BetsTableTableManager(_db, _db.bets);
+  $$BetParticipantsTableTableManager get betParticipants =>
+      $$BetParticipantsTableTableManager(_db, _db.betParticipants);
 }

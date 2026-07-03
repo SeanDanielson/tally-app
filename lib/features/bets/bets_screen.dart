@@ -1,71 +1,157 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../core/providers/app_providers.dart';
+import '../../core/database/database.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../routing/app_router.dart';
+import '../roster/member_identifier.dart';
+import 'bet_formatting.dart';
+import 'bets_providers.dart';
 
-/// The Bets tab. Empty in the skeleton — its only job here is to render the
-/// empty state and, at the bottom, surface the persisted "last opened" probe
-/// so the end-to-end Drift thread is visible in the running app.
+/// The Bets tab: every open (unresolved) bet, newest first, with a button to
+/// post a new one. Resolving a bet is a later slice; here a bet only needs to
+/// be created and shown.
 class BetsScreen extends ConsumerWidget {
   const BetsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lastOpened = ref.watch(lastOpenedProvider);
+    final openBets = ref.watch(openBetsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Bets')),
-      body: Column(
-        children: [
-          const Expanded(
-            child: EmptyState(
-              icon: Icons.casino_outlined,
-              title: 'No bets yet',
-              message: 'Post a bet and it will show up here.',
-            ),
-          ),
-          lastOpened.when(
-            data: (value) => _LastOpenedBanner(previousLaunch: value),
-            loading: () => const SizedBox.shrink(),
-            error: (_, _) => const SizedBox.shrink(),
-          ),
-        ],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(Routes.newCompetition),
+        icon: const Icon(Icons.add),
+        label: const Text('New bet'),
+      ),
+      body: openBets.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Could not load bets: $error')),
+        data: (bets) => bets.isEmpty
+            ? const EmptyState(
+                icon: Icons.casino_outlined,
+                title: 'No bets yet',
+                message: 'Post a bet and it will show up here.',
+              )
+            : _OpenBetsList(bets: bets),
       ),
     );
   }
 }
 
-/// Renders the persisted "last opened" timestamp read back from Drift. On the
-/// very first launch there is no prior value, so it welcomes instead.
-class _LastOpenedBanner extends StatelessWidget {
-  const _LastOpenedBanner({required this.previousLaunch});
+/// The scrollable list of open bets.
+class _OpenBetsList extends StatelessWidget {
+  const _OpenBetsList({required this.bets});
 
-  final DateTime? previousLaunch;
+  final List<BetWithParticipants> bets;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      // Extra bottom padding so the FAB never covers the last card.
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      itemCount: bets.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) => _BetCard(entry: bets[index]),
+    );
+  }
+}
+
+/// A single open bet: its title, the stake (with a currency chip), and the
+/// participants — enough to identify the bet at a glance.
+class _BetCard extends StatelessWidget {
+  const _BetCard({required this.entry});
+
+  final BetWithParticipants entry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final label = previousLaunch == null
-        ? 'Welcome to Tally — first launch on this device.'
-        : 'Last opened ${_format(previousLaunch!)}';
-    return SafeArea(
-      top: false,
+    final bet = entry.bet;
+    return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          label,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(bet.title, style: theme.textTheme.titleMedium),
+                ),
+                _CurrencyChip(currency: bet.currency),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              BetFormatting.stakeSummary(bet),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ParticipantAvatars(participants: entry.participants),
+          ],
         ),
       ),
     );
   }
+}
 
-  String _format(DateTime dt) {
-    final local = dt.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
+/// A small pill naming the wager currency.
+class _CurrencyChip extends StatelessWidget {
+  const _CurrencyChip({required this.currency});
+
+  final WagerCurrency currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        BetFormatting.currencyLabel(currency),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+/// A compact row of participant avatars with their names, wrapping as needed.
+class _ParticipantAvatars extends StatelessWidget {
+  const _ParticipantAvatars({required this.participants});
+
+  final List<Member> participants;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        for (final member in participants)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MemberAvatar(
+                identifier: member.identifier,
+                name: member.name,
+                radius: 12,
+              ),
+              const SizedBox(width: 6),
+              Text(member.name, style: theme.textTheme.bodySmall),
+            ],
+          ),
+      ],
+    );
   }
 }

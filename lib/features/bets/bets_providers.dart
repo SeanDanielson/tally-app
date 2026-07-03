@@ -1,0 +1,44 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/database.dart';
+import '../../core/providers/app_providers.dart';
+
+/// The live list of open (unresolved) bets with their participants, streamed
+/// straight from Drift. The Bets tab watches this, so a newly created bet shows
+/// up immediately without a manual refresh.
+final openBetsProvider = StreamProvider<List<BetWithParticipants>>((ref) {
+  final database = ref.watch(appDatabaseProvider);
+  return database.watchOpenBets();
+});
+
+/// Thin write-side facade over the database for bet mutations, mirroring the
+/// roster's repository. The UI never touches [AppDatabase] directly; reads flow
+/// through [openBetsProvider], this is only the command side.
+final betsRepositoryProvider = Provider<BetsRepository>((ref) {
+  return BetsRepository(ref.watch(appDatabaseProvider));
+});
+
+/// Write operations on bets.
+class BetsRepository {
+  BetsRepository(this._database);
+
+  final AppDatabase _database;
+
+  /// Creates a live Competition bet. See [AppDatabase.createCompetition] for
+  /// the stake/currency contract.
+  Future<int> createCompetition({
+    required String title,
+    required WagerCurrency currency,
+    String? stakeText,
+    int? stakeAmountCents,
+    required List<int> participantMemberIds,
+  }) {
+    return _database.createCompetition(
+      title: title,
+      currency: currency,
+      stakeText: stakeText,
+      stakeAmountCents: stakeAmountCents,
+      participantMemberIds: participantMemberIds,
+    );
+  }
+}
