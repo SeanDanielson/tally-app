@@ -32,6 +32,11 @@ class AppShell extends StatelessWidget {
             selectedIcon: Icon(Icons.leaderboard),
             label: 'Standings',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: 'Roster',
+          ),
         ],
       ),
     );
