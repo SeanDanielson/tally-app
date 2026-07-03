@@ -53,4 +53,37 @@ class BetsRepository {
       winnerMemberId: winnerMemberId,
     );
   }
+
+  /// Creates a live Proposition bet. See [AppDatabase.createProposition] for
+  /// the stake/currency/sides contract.
+  Future<int> createProposition({
+    required String title,
+    required WagerCurrency currency,
+    String? stakeText,
+    int? stakeAmountCents,
+    required String sideALabel,
+    required String sideBLabel,
+    required List<int> sideAMemberIds,
+    required List<int> sideBMemberIds,
+  }) {
+    return _database.createProposition(
+      title: title,
+      currency: currency,
+      stakeText: stakeText,
+      stakeAmountCents: stakeAmountCents,
+      sideALabel: sideALabel,
+      sideBLabel: sideBLabel,
+      sideAMemberIds: sideAMemberIds,
+      sideBMemberIds: sideBMemberIds,
+    );
+  }
+
+  /// Resolves a Proposition bet, declaring [winningSide] the winner. See
+  /// [AppDatabase.resolveProposition] for the debt/standings contract.
+  Future<void> resolveProposition({
+    required int betId,
+    required PropositionSide winningSide,
+  }) {
+    return _database.resolveProposition(betId: betId, winningSide: winningSide);
+  }
 }

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/bets/bets_screen.dart';
 import '../features/bets/create_competition_screen.dart';
+import '../features/bets/create_proposition_screen.dart';
 import '../features/ledger/ledger_screen.dart';
 import '../features/roster/roster_screen.dart';
 import '../features/shell/app_shell.dart';
@@ -13,6 +14,7 @@ import '../features/standings/standings_screen.dart';
 abstract final class Routes {
   static const bets = '/bets';
   static const newCompetition = '/bets/new-competition';
+  static const newProposition = '/bets/new-proposition';
   static const ledger = '/ledger';
   static const standings = '/standings';
   static const roster = '/roster';
@@ -38,6 +40,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'new-competition',
                     builder: (context, state) =>
                         const CreateCompetitionScreen(),
+                  ),
+                  GoRoute(
+                    path: 'new-proposition',
+                    builder: (context, state) =>
+                        const CreatePropositionScreen(),
                   ),
                 ],
               ),

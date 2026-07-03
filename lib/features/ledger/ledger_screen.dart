@@ -61,24 +61,26 @@ class _DebtCard extends StatelessWidget {
     final stake = debt.currency == WagerCurrency.money
         ? BetFormatting.formatCents(debt.stakeAmountCents ?? 0)
         : debt.stakeText ?? '';
+    // A Competition debt names members on both ends; a Proposition debt is
+    // recorded once at the side level, so it names sides instead.
+    final fromName = entry.fromMember?.name ??
+        BetFormatting.sideLabel(debt.fromSideLabel ?? '');
+    final toName =
+        entry.toMember?.name ?? BetFormatting.sideLabel(debt.toSideLabel ?? '');
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            MemberAvatar(
-              identifier: entry.fromMember.identifier,
-              name: entry.fromMember.name,
-              radius: 16,
-            ),
+            _DebtPartyBadge(member: entry.fromMember),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${entry.fromMember.name} owes ${entry.toMember.name}',
+                    '$fromName owes $toName',
                     style: theme.textTheme.bodyMedium,
                   ),
                   Text(
@@ -90,13 +92,39 @@ class _DebtCard extends StatelessWidget {
                 ],
               ),
             ),
-            MemberAvatar(
-              identifier: entry.toMember.identifier,
-              name: entry.toMember.name,
-              radius: 16,
-            ),
+            _DebtPartyBadge(member: entry.toMember),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The avatar for one end of a debt: a member's avatar for a Competition
+/// debt, or a generic "side" icon for a Proposition's side-level debt.
+class _DebtPartyBadge extends StatelessWidget {
+  const _DebtPartyBadge({required this.member});
+
+  final Member? member;
+
+  @override
+  Widget build(BuildContext context) {
+    final member = this.member;
+    if (member != null) {
+      return MemberAvatar(
+        identifier: member.identifier,
+        name: member.name,
+        radius: 16,
+      );
+    }
+    final theme = Theme.of(context);
+    return CircleAvatar(
+      radius: 16,
+      backgroundColor: theme.colorScheme.secondaryContainer,
+      child: Icon(
+        Icons.groups_outlined,
+        size: 18,
+        color: theme.colorScheme.onSecondaryContainer,
       ),
     );
   }

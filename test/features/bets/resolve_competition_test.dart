@@ -36,10 +36,10 @@ void main() {
 
       final debts = await db.getOutstandingDebts();
       expect(debts, hasLength(2));
-      final byLoser = {for (final d in debts) d.fromMember.id: d};
-      expect(byLoser[sam]!.toMember.id, alex);
+      final byLoser = {for (final d in debts) d.fromMember!.id: d};
+      expect(byLoser[sam]!.toMember!.id, alex);
       expect(byLoser[sam]!.debt.stakeAmountCents, 1000);
-      expect(byLoser[robin]!.toMember.id, alex);
+      expect(byLoser[robin]!.toMember!.id, alex);
       expect(byLoser[robin]!.debt.stakeAmountCents, 1000);
     });
 
@@ -69,8 +69,8 @@ void main() {
       await db.resolveCompetition(betId: betId, winnerMemberId: sam);
 
       final debt = (await db.getOutstandingDebts()).single;
-      expect(debt.fromMember.id, alex);
-      expect(debt.toMember.id, sam);
+      expect(debt.fromMember!.id, alex);
+      expect(debt.toMember!.id, sam);
       expect(debt.debt.stakeText, 'does the dishes for 3 days');
       expect(debt.debt.stakeAmountCents, isNull);
     });

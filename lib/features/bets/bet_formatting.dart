@@ -37,4 +37,8 @@ abstract final class BetFormatting {
     // Round to the nearest cent to avoid binary floating-point drift.
     return (value * 100).round();
   }
+
+  /// Renders a Proposition side [label] (e.g. "Yes") as it reads in the
+  /// Ledger/resolve flows, e.g. "Yes-side".
+  static String sideLabel(String label) => '$label-side';
 }
