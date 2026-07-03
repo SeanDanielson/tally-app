@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/database/database.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/win_celebration.dart';
 import '../../routing/app_router.dart';
 import '../roster/member_identifier.dart';
 import 'bet_formatting.dart';
@@ -149,6 +150,8 @@ class _ResolveCompetitionSheet extends ConsumerWidget {
                 title: Text(member.name),
                 onTap: () async {
                   final navigator = Navigator.of(context);
+                  final overlayState = Overlay.of(context, rootOverlay: true);
+                  final reduceMotion = MediaQuery.of(context).disableAnimations;
                   await ref
                       .read(betsRepositoryProvider)
                       .resolveCompetition(
@@ -156,6 +159,11 @@ class _ResolveCompetitionSheet extends ConsumerWidget {
                         winnerMemberId: member.id,
                       );
                   navigator.pop();
+                  showWinCelebration(
+                    overlayState,
+                    winnerName: member.name,
+                    reduceMotion: reduceMotion,
+                  );
                 },
               ),
           ],

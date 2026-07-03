@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database.dart';
+import '../../core/widgets/count_up_text.dart';
 import '../../core/widgets/empty_state.dart';
 import '../roster/member_identifier.dart';
 import 'standings_providers.dart';
@@ -65,11 +66,30 @@ class _StandingRow extends StatelessWidget {
           radius: 18,
         ),
         title: Text(member.name),
-        trailing: Text(
-          '${member.wins}–${member.losses}',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CountUpText(
+              value: member.wins,
+              format: (n) => '$n',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              '–',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            CountUpText(
+              value: member.losses,
+              format: (n) => '$n',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
         ),
       ),
     );
