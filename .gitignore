@@ -44,3 +44,4 @@ app.*.map.json
 
 # Local Claude Code settings
 .claude/settings.local.json
+.claude/worktrees/
