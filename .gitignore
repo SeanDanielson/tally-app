@@ -1,34 +1,46 @@
-# macOS
-.DS_Store
-
-# Editor / IDE
-.vscode/
-.idea/
-*.swp
-
-# Logs
+# Miscellaneous
+*.class
 *.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
 
-# Node (for when the app is scaffolded)
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
 
 # Environment
 .env
 .env.local
 .env.*.local
-
-# Expo / React Native (future)
-.expo/
-dist/
-web-build/
-*.orig.*
-
-# Build artifacts
-build/
 
 # Local Claude Code settings
 .claude/settings.local.json
