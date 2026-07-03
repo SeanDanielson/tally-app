@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database.dart';
+import '../../core/widgets/count_up_text.dart';
 import '../../core/widgets/empty_state.dart';
 import '../bets/bet_formatting.dart';
 import '../roster/member_identifier.dart';
@@ -58,9 +59,10 @@ class _DebtCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final debt = entry.debt;
-    final stake = debt.currency == WagerCurrency.money
-        ? BetFormatting.formatCents(debt.stakeAmountCents ?? 0)
-        : debt.stakeText ?? '';
+    final isMoney = debt.currency == WagerCurrency.money;
+    final stakeStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.bold,
+    );
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -81,12 +83,14 @@ class _DebtCard extends StatelessWidget {
                     '${entry.fromMember.name} owes ${entry.toMember.name}',
                     style: theme.textTheme.bodyMedium,
                   ),
-                  Text(
-                    stake,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  if (isMoney)
+                    CountUpText(
+                      value: debt.stakeAmountCents ?? 0,
+                      format: BetFormatting.formatCents,
+                      style: stakeStyle,
+                    )
+                  else
+                    Text(debt.stakeText ?? '', style: stakeStyle),
                 ],
               ),
             ),
